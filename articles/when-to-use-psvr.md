@@ -573,7 +573,7 @@ sessioninfo::session_info()
      collate  C.UTF-8
      ctype    C.UTF-8
      tz       UTC
-     date     2026-09-14
+     date     2026-09-24
      pandoc   3.8.3 @ /opt/hostedtoolcache/pandoc/3.8.3/x64/ (via rmarkdown)
      quarto   1.10.18 @ /usr/local/bin/quarto
 
@@ -634,7 +634,7 @@ sessioninfo::session_info()
      pillar         1.11.1     2025-09-17 [1] RSPM
      pkgconfig      2.0.3      2019-09-22 [1] RSPM
      prodlim        2026.03.11 2026-03-11 [1] RSPM
-     psvr         * 0.1.0      2026-09-14 [1] local
+     psvr         * 0.1.0      2026-09-24 [1] local
      purrr        * 1.2.2      2026-04-10 [1] RSPM
      R6             2.6.1      2025-02-15 [1] RSPM
      ranger         0.18.0     2026-01-16 [1] RSPM
@@ -670,7 +670,7 @@ sessioninfo::session_info()
      withr          3.0.3      2026-06-19 [1] RSPM
      workflows    * 1.3.0      2025-08-27 [1] RSPM
      workflowsets * 1.1.1      2025-05-27 [1] RSPM
-     xfun           0.60       2026-07-09 [1] RSPM
+     xfun           0.61       2026-09-16 [1] RSPM
      xgboost        3.2.1.1    2026-03-18 [1] RSPM
      yaml           2.3.12     2025-12-10 [1] RSPM
      yardstick    * 1.4.0      2026-04-07 [1] RSPM
