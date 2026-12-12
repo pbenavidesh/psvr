@@ -7,6 +7,11 @@
 // holds; any failure prints "FAIL ..." and the process exits non-zero.
 //
 // What it checks
+//   0. CONTRACT psvr::fp_contraction_is_off() must be true: one contractible
+//               expression was not fused by this compiler in core_smo_solve.cpp
+//               (core_smo_types.h). Narrower than "contraction is off
+//               globally". Checked first; on failure the binary exits 1
+//               without running the numerics. smo_fit() does NOT check this.
 //   1. LAYOUT   kernel_linear / kernel_poly (deg 1,2,3) / kernel_rbf on
 //               N1 != N2, p = 2, integer inputs with hand-computed,
 //               asymmetric expected values (column-major in and out). A
@@ -449,6 +454,15 @@ int main(int argc, char** argv) {
   std::printf("psvr standalone smoke test (accum_t = %s, no BLAS)%s\n",
               sizeof(accum_t) == sizeof(double) ? "double" : "long double",
               inject ? "  [FAULT INJECTION: expect FAIL]" : "");
+  // 0. CONTRACTION  the determinism contract requires -ffp-contract=off; the
+  //    core probes for it (core_smo_solve.cpp). Checked first and by name so a
+  //    mis-built binary reports THIS instead of a later numeric failure.
+  CHECK(psvr::fp_contraction_is_off(),
+        "core was compiled with FP contraction ON; rebuild with -ffp-contract=off");
+  if (!psvr::fp_contraction_is_off()) {
+    std::printf("\n%d checks, %d failed -> FAILED\n", g_checks, g_fails);
+    return 1;  // mis-built core: its numerics are not meaningful, do not run them
+  }
   test_layout();
   test_solver(inject);
   test_controls();

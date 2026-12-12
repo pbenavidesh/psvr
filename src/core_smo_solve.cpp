@@ -77,6 +77,49 @@ inline void matvec(const double* Omega, Index N,
 
 }  // anonymous namespace
 
+#ifdef PSVR_STANDALONE_BUILD
+// Build-validation probe for -ffp-contract=off. It is NOT called from
+// smo_fit(): contraction is a property of the build, and smo_fit() runs per
+// fit, where a throw would surface as an opaque training-time failure for a
+// compile-flag problem. Call it where a build is validated (dev/check_core.cpp)
+// or once from a wrapper's module init.
+//
+// WHAT IT ESTABLISHES, and no more: that THIS expression (a*a + c below) was
+// NOT fused by THIS compiler, with THESE flags, in THIS translation unit.
+// It does not establish that contraction is off globally: other TUs of the
+// core, and other expressions in this one, are not covered, and a compiler
+// is free to fuse some contractible expressions and not others.
+//
+// Why the weaker claim is the honest one: the first draft of this probe
+// returned true under -ffp-contract=fast. The product defining c was also
+// the product tested, so it had a second use and a multiply with a second
+// use is not fused into an add. It only began to detect fusion once the
+// tested product was made a separate computation (the re-read of va below).
+// A probe that passed silently under the very flag it exists to catch.
+//
+// Arithmetic: with a = 1 + 2^-27, a*a = 1 + 2^-26 + 2^-54 exactly. Rounded
+// to double the 2^-54 is lost, so p = 1 + 2^-26 and c = -p. As two rounded
+// operations a*a + c == 0. Fused (one rounding) it is the exact residual
+// 2^-54 != 0. Inputs come through `volatile` so nothing is constant-folded.
+//
+// UNTESTED: clang and MSVC, which are the likely toolchains of a pybind11
+// build. Only gcc 15.2 on x86_64 Linux has been exercised. Note that on
+// baseline x86-64 (no FMA instruction) =fast fuses nothing, so a negative
+// control needs -mfma (or -march=native) to be meaningful.
+bool fp_contraction_is_off() {
+  volatile double va = 1.0 + 7.450580596923828125e-09;  // 1 + 2^-27
+  const double a1 = va;
+  volatile double vp = a1 * a1;  // forced rounding of the product
+  volatile double vc = -vp;
+  const double c = vc;
+  // Re-read va so this product is NOT a common subexpression of the one
+  // above (see the history in the header comment).
+  const double a2 = va;
+  const double r = a2 * a2 + c;  // the contractible expression
+  return r == 0.0;
+}
+#endif
+
 FitResult smo_fit(const double* Omega, Index N,
                   const double* y, const FitOptions& opts) {
   FitResult res;

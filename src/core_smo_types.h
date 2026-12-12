@@ -54,6 +54,30 @@
 //     libm exp()/pow() are not correctly rounded and differ between
 //     platforms, so even then agreement is to a few ulp, not zero.
 //
+//   FLOATING-POINT CONTRACTION -- REQUIRED BUILD FLAG, CHECKED AT BUILD VALIDATION
+//   - Pass -ffp-contract=off to EVERY translation unit of the core. It is
+//     not a convenience flag: without it, FMA targets (aarch64, x86
+//     -march=native) fuse a*b+c and the determinism guarantee above is
+//     silently void. Build systems that do not pass it by default
+//     (setuptools / scikit-build / pybind11, CMake) MUST add it explicitly
+//     (e.g. extra_compile_args=["-ffp-contract=off"]; MSVC: /fp:precise is the
+//     expected analogue, UNVERIFIED -- no MSVC or clang build has been run).
+//   - It cannot be checked at compile time: neither GCC nor Clang defines a
+//     preprocessor macro for the contraction mode (verified: gcc 15.2
+//     `-dM -E` is identical for =off/=on/=fast), so there is no #error to
+//     write. Instead fp_contraction_is_off() (core_smo_solve.cpp) is a
+//     behavioural probe. It is NOT called by smo_fit() -- contraction is a
+//     property of the build, not of a fit, and a throw per fit would surface a
+//     compile-flag problem as an opaque training-time failure. It is run by
+//     dev/check_core.cpp, first, and a wrapper (e.g. a pybind11 module) should
+//     call it once at init/import.
+//   - What it establishes is narrow: that ONE expression was not fused by THIS
+//     compiler in core_smo_solve.cpp. It does not establish that contraction
+//     is off in the other translation units or for other expressions. Only
+//     gcc has been tested; clang and MSVC -- the likely pybind11 toolchains --
+//     have not. See the comment on the function for why a stronger claim
+//     would be dishonest (its first draft passed under -ffp-contract=fast).
+//
 //   DOES NOT GUARANTEE
 //   - It is NOT bit-identical to the R build. Double accumulators
 //     replace long double in the kernels (RBF/linear/poly) and in the

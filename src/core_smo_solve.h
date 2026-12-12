@@ -41,6 +41,19 @@
 
 namespace psvr {
 
+#ifdef PSVR_STANDALONE_BUILD
+// Behavioural probe for the standalone determinism contract
+// (core_smo_types.h, "FLOATING-POINT CONTRACTION"). Returns true iff one
+// specific contractible expression, `a * b + c`, was evaluated as two rounded
+// operations by THIS compiler in core_smo_solve.cpp. That is all it
+// establishes: it does not prove contraction is off globally. There is no
+// preprocessor macro for -ffp-contract on GCC or Clang, so a behavioural
+// probe is the only option. Not called by smo_fit(): call it where a build is
+// validated, or once from a wrapper's module init (e.g. a pybind11 module
+// init at import). Tested on gcc only; clang and MSVC are untested.
+bool fp_contraction_is_off();
+#endif
+
 // Solve the MAPE epsilon-SVR dual on the given precomputed (and
 // jittered / shifted) Omega. The caller owns Omega and y; the return
 // value owns its FitResult vectors via std::vector.
