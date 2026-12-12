@@ -1,0 +1,368 @@
+{
+ "pass": {
+  "reversed summation order / rbf": {
+   "max_use": 0.4248523424148234,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "reversed summation order / linear": {
+   "max_use": 0.49465550915701223,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "reversed summation order / poly2": {
+   "max_use": 0.47489154258309363,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "reversed summation order / poly3": {
+   "max_use": 0.4736173405421046,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "reversed summation order / poly4": {
+   "max_use": 0.4671798617998683,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "pairwise summation / rbf": {
+   "max_use": 0.38817999108098217,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "pairwise summation / linear": {
+   "max_use": 0.312778362548457,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "pairwise summation / poly2": {
+   "max_use": 0.3124230835673989,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "pairwise summation / poly3": {
+   "max_use": 0.307303989138923,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "pairwise summation / poly4": {
+   "max_use": 0.27306248732998584,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "4-way unrolled partial sums / rbf": {
+   "max_use": 0.3887867906139053,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "4-way unrolled partial sums / linear": {
+   "max_use": 0.34539471035905595,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "4-way unrolled partial sums / poly2": {
+   "max_use": 0.3420931558800735,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "4-way unrolled partial sums / poly3": {
+   "max_use": 0.26695488049577343,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "4-way unrolled partial sums / poly4": {
+   "max_use": 0.2743782762202249,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "long double accumulator (= the R flavour) / rbf": {
+   "max_use": 0.0,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "long double accumulator (= the R flavour) / linear": {
+   "max_use": 0.0,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "long double accumulator (= the R flavour) / poly2": {
+   "max_use": 0.0,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "long double accumulator (= the R flavour) / poly3": {
+   "max_use": 0.04091715273280804,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "long double accumulator (= the R flavour) / poly4": {
+   "max_use": 0.0502871582481464,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "fused multiply-add accumulate (outside assumption A3) / rbf": {
+   "max_use": 0.4420550962423703,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "fused multiply-add accumulate (outside assumption A3) / linear": {
+   "max_use": 0.5491672838455393,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "fused multiply-add accumulate (outside assumption A3) / poly2": {
+   "max_use": 0.4301920073545177,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "fused multiply-add accumulate (outside assumption A3) / poly3": {
+   "max_use": 0.4113955226306032,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  },
+  "fused multiply-add accumulate (outside assumption A3) / poly4": {
+   "max_use": 0.4226548619397867,
+   "max_violating_fraction": 0.0,
+   "detected": false
+  }
+ },
+ "fail": {
+  "float32 accumulator / rbf": {
+   "max_use": 203294648.70441082,
+   "max_violating_fraction": 0.99,
+   "detected": true
+  },
+  "float32 accumulator / linear": {
+   "max_use": 214482060.34265333,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "float32 accumulator / poly2": {
+   "max_use": 142448546.9256515,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "float32 accumulator / poly3": {
+   "max_use": 137557708.63321152,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "float32 accumulator / poly4": {
+   "max_use": 142448525.78207234,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "last term of the sum dropped / rbf": {
+   "max_use": 6.706341198081566e+77,
+   "max_violating_fraction": 0.99,
+   "detected": true
+  },
+  "last term of the sum dropped / linear": {
+   "max_use": 820846421226871.0,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "last term of the sum dropped / poly2": {
+   "max_use": 359395067757880.25,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "last term of the sum dropped / poly3": {
+   "max_use": 280081652417317.56,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "last term of the sum dropped / poly4": {
+   "max_use": 241328500043436.3,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "sigma^2 instead of 2 sigma^2 (rbf) / rbf": {
+   "max_use": 442805585234736.0,
+   "max_violating_fraction": 0.99,
+   "detected": true
+  },
+  "sign of coef0 flipped (poly, c = 1) / poly2": {
+   "max_use": 651497793373991.1,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "sign of coef0 flipped (poly, c = 1) / poly3": {
+   "max_use": 417812736269257.4,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "sign of coef0 flipped (poly, c = 1) / poly4": {
+   "max_use": 328899610907853.8,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "inputs cast through float32 / rbf": {
+   "max_use": 124269956.20419188,
+   "max_violating_fraction": 0.99,
+   "detected": true
+  },
+  "inputs cast through float32 / linear": {
+   "max_use": 77562885.41838357,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "inputs cast through float32 / poly2": {
+   "max_use": 49561793.1533879,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "inputs cast through float32 / poly3": {
+   "max_use": 47838349.768478036,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  },
+  "inputs cast through float32 / poly4": {
+   "max_use": 49561790.63069027,
+   "max_violating_fraction": 1.0,
+   "detected": true
+  }
+ },
+ "floor": {
+  "linear | grid unif(-2,2) p=7": {
+   "theta_detected": 5.623413251903491e-16,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 0.723285909068264
+  },
+  "linear | grid unif(-2,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "linear | grid unif(-2,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "linear | grid unif(0,2) p=7": {
+   "theta_detected": 5.623413251903491e-16,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 0.723285909068264
+  },
+  "linear | grid unif(0,2) p=56": {
+   "theta_detected": 5.623413251903491e-15,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 0.9040522304503967
+  },
+  "linear | grid unif(0,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "linear | small_sigma unif(-2,2) p=7": {
+   "theta_detected": 5.623413251903491e-16,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 0.723285909068264
+  },
+  "rbf | grid unif(-2,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  },
+  "rbf | grid unif(-2,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "rbf | grid unif(-2,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "rbf | grid unif(0,2) p=7": {
+   "theta_detected": 1.7782794100389227e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 2.2872308721611487
+  },
+  "rbf | grid unif(0,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "rbf | grid unif(0,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "rbf | small_sigma unif(-2,2) p=7": {
+   "theta_detected": 5.623413251903491e-16,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 0.723285909068264
+  },
+  "poly2 | grid unif(-2,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  },
+  "poly2 | grid unif(-2,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "poly2 | grid unif(-2,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "poly2 | grid unif(0,2) p=7": {
+   "theta_detected": 5.623413251903491e-16,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 0.723285909068264
+  },
+  "poly2 | grid unif(0,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "poly2 | grid unif(0,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "poly2 | small_sigma unif(-2,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  },
+  "poly4 | grid unif(-2,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  },
+  "poly4 | grid unif(-2,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "poly4 | grid unif(-2,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "poly4 | grid unif(0,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  },
+  "poly4 | grid unif(0,2) p=56": {
+   "theta_detected": 1e-14,
+   "eps_dot": 6.220230493875249e-15,
+   "ratio": 1.6076574670097035
+  },
+  "poly4 | grid unif(0,2) p=224": {
+   "theta_detected": 3.1622776601683796e-14,
+   "eps_dot": 2.4881084605827332e-14,
+   "ratio": 1.2709565158697909
+  },
+  "poly4 | small_sigma unif(-2,2) p=7": {
+   "theta_detected": 1e-15,
+   "eps_dot": 7.774813778893557e-16,
+   "ratio": 1.2862044396673784
+  }
+ }
+}

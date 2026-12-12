@@ -119,28 +119,190 @@ does **not** scale with p, it scales with N^2 through cancellation and is
 seed-noise-limited. **A max-relative-error threshold is therefore the wrong
 shape**: no constant bounds it, and a passing value is a lucky draw.
 
-### Derived form of the Phase-2 kernel threshold (not asserted anywhere yet)
+### Why the sqrt(p) envelopes were replaced
 
-Normalise by the summation's condition scale. Over the whole grid (both input
-distributions, N<=1000, p in [4,224], 3 replicates) the observed maxima satisfy
+The Phase-1 envelopes (`1.8 sqrt(p) u S`, `1.9 d sqrt(p) u (S+|c|)^d`, `6.5 sqrt(p) u`) were
+fitted to maxima over <= 3 x N^2 entries per cell. They rested on the probabilistic result
+(Higham & Mary: error concentrates near sqrt(p) u S under a mean-zero independent-rounding
+model), which describes typical behaviour, is not a bound, fails with nonzero probability, and
+fails more often the more entries one examines. Every N-dependence reported above (max
+relative error "~N^2", envelope maximum "slope 0.1 in N") is an order-statistic artifact of
+taking a max over N^2 entries. A per-entry deterministic bound has none of those dependencies:
+it does not care how many entries are tested. The rbf constant 6.5 also silently absorbed the
+|z| range of the Phase-1 grid (|z| <~ 6); see below for what happens outside it.
 
-    |dot_py - dot_R|     <= 1.8 * sqrt(p) * u * S_ij                  (linear)
-    |dK_ij|              <= 1.9 * d * sqrt(p) * u * (S_ij + |c|)^d     (poly, d=2,3,4)
-    |dK_ij| / K_ij (rbf) <= 6.5 * sqrt(p) * u                         (rbf; includes exp amplification)
+### 2b. Deterministic bounds (tests/bounds.py; asserted in the suite)
 
-with S_ij = sum_k |x_ik x_jk|. (poly maxima / (sqrt(p) u) = 3.76, 5.14, 6.77 =
-1.88, 1.71, 1.69 x d.) These are empirical envelopes over <= 3 x N^2 entries
-per cell, not proofs; max grows slowly with N (slope ~0.1), so leave headroom
-(e.g. 2x) and re-measure if Phase 2 admits N >> 1000 or a different input
-scale. The rbf constant is the least settled.
+**What is bounded.** The *difference* between two implementations of one formula, not the
+binding's error against the exact value. The binding (accum_t = double) and R (long double,
+result cast to double) share the products x*x', the differences x - x' and the squares d*d (all
+plain double operations in both builds); those roundings cancel. What remains, for a length-p sum
+of the shared double products t_k with S = sum|x_k x'_k|:
+
+    py accumulation   <= gamma_{p-1}(u)    * sum|t_k|        (Higham Thm 3.1, p-1 additions, u  = 2^-53)
+    R accumulation    <= gamma_{p-1}(u_ld) * sum|t_k|        (u_ld = 2^-64)
+    R cast to double  <= u * |s_ld|
+    sum|t_k| <= (1+u) S
+
+    |dot_py - dot_R| <= eps_dot(p) * S,   eps_dot(p) = (gamma_{p-1}(u) + gamma_{p-1}(u_ld) + u(1+gamma_{p-1}(u_ld))) (1+u)
+
+**This is not gamma_p S.** Thm 3.1's gamma_p bounds one implementation against the exact value;
+the cast on the R side is an extra term, so gamma_p alone does not cover the difference. eps_dot(p)
+sits between gamma_{p-1} and gamma_{p+1} for every p tested (1..2000; `test_eps_dot_vs_gamma`),
+so `gamma_{p+1} * S` is the simple form that dominates it. The module evaluates the exact expression.
+
+**Linear:** B = eps_dot(p) * S.
+
+**Poly, K = (dot + c)^d.** Mean value theorem on b -> b^d. I kept the derivative form
+(d * b^(d-1)) rather than the Phase-1 (S+|c|)^d, and the two are *not* equivalent: the Phase-1
+form multiplies the whole of (S+|c|)^d by sqrt(p) u, which over-weights c; the derivative form puts
+the dot error on S only. It also adds what the Phase-1 form lacked, because it is not negligible
+when c dominates: the base `dot + c` itself rounds on each side (2 u T_m), and the square / pow rounds.
+
+    T_m  = (S + |c|)(1 + gamma_{p+3})
+    |db| <= eps_dot S + 2 u T_m
+    |dK| <= d T_m^(d-1) |db| + c_d u T_m^d,        c_1 = 0, c_2 = 2, c_d = 4 (d >= 3)
+
+The d >= 3 constant is the libm term: **assumption A1**, glibc `pow` <= 1 ulp on the binding side
+and R's `powl` rounded to double <= 1 ulp on the other (1 ulp <= 2u relative). Measured: the two
+disagree by <= 1 ulp on 0.06-0.17% of entries. This is *an assumption about documented accuracy, not
+something I derived*; I did not have the glibc manual's "Errors in Math Functions" table available
+offline and I am recalling that glibc's current `pow` is within ~0.52 ulp. If that is wrong the
+constant 4 is wrong, and the mutation check below is the only thing that would notice.
+
+**RBF, with |z| explicit.** The accumulator sums squares: no cancellation, S = s = ||x - x'||^2 and
+|ds| <= eps_dot s. With z = -s / (2 sigma^2) (one division) and exp rounding <= 1 ulp (A1):
+
+    eta = (eps_dot + 2u) |z| (1 + 2 eps_dot)
+    |dK| <= K_R ( expm1(eta)(1+2u) + 4u ) / (1 - 2u)  +  2^-1073
+
+The additive floor handles subnormal / underflowing K (K_R = 0 on both sides is routine once
+|z| > 745). The relative form |dK|/K <= gamma_p |z| + O(u) in the brief is this with the O(u) made
+explicit: 4u / (1-2u) plus the expm1 correction.
+
+**Computed S and |z|** carry their own rounding and are inflated by (1 + gamma_{p+2}); the bound
+is evaluated with a 1 + 1e-12 safety factor because it is itself a floating-point expression.
+
+#### Result (scripts/bound_study.py, results/bound_study.md)
+
+Grid: both input distributions, N in {50, 100, 300, 1000}, p in {1, 2, 4, 7, 14, 28, 56, 112, 224}, 3
+replicates, five kernels, blocks K and K* (and the symmetric blocks, below) = **5,040 (cell,
+replicate, kernel, block) rows, 1.26e9 entry comparisons; 0 violations.** Plus stress cells the
+Phase-1 constants never saw: small sigma (|z| up to ~670, so underflow to subnormals and 0),
+unstandardised features (x50), coef0 in {0, -1, 10}, features x30.
+
+`use` = max_ij |py - R| / B_ij (1 = at the bound). Worst over everything:
+
+| kernel | max use (K) | min slack | where |
+|---|---|---|---|
+| rbf | 0.503 | 1.99x | small sigma, N=300, p=7 |
+| linear | 0.873 | **1.15x** | unif(0,2), N=1000, p=4 |
+| poly2 / 3 / 4 | 0.637 / 0.526 / 0.551 | 1.57x / 1.90x / 1.81x | unif(0,2), p=4..7 |
+
+The slack is **small at small p** and grows with p (grid maxima at p = 224: use 0.09, i.e. 11x):
+at p <= 7 the worst-case alignment of a handful of roundings is not rare among 1e6 entries, and
+that is the sense in which this is a bound and the sqrt(p) envelopes were typical values. For
+linear at p = 4 a real entry reached 87% of the bound, which is evidence the bound is not padded.
+
+**The old rbf constant, outside its range.** `max rel / (sqrt(p) u)` was claimed <= 6.5:
+
+| cell | max abs z | max rel / (sqrt(p) u) | use of the derived bound |
+|---|---|---|---|
+| grid, N=1000, p=7 | 4.8 | 5.7 | 0.49 |
+| small sigma (sigma = sqrt(p)/12), p=7 | 668 | **774** | 0.47 |
+| features x50, sigma = 5 sqrt(p), p=7 | 450 | **388** | 0.44 |
+
+Carrying |z| in the bound is what fixes it: the relative error genuinely grows ~ gamma_p |z|, and the
+derived bound tracks it with the same slack as on the in-range grid.
+
+#### Mutation check (scripts/bound_mutation.py; also in the suite, no R needed, tests/test_bounds.py)
+
+*Interpretation, flagged: the brief says a reverted accumulator "produces 3,617-5,638 ulp by your
+own 2x2 factorial". In that factorial those figures are the SHIPPED double accumulator against R
+(the acc=dbl column), which the gate must accept (they are at cancelled entries and are within
+eps_dot * S). So the mutants here are defects the gate must reject, plus rounding-level variants it
+must accept.* If you meant something else by "reverted accumulator", say so.
+
+Each mutant is the core's own loop with one edit, compiled in a shim whose unmodified mode is
+checked bit-for-bit against the binding, then scored over 7 cells (p = 7, 56, 224; both input
+distributions; one small-sigma cell) against R:
+
+| mutant | rbf | linear | poly2 | poly3 | poly4 |
+|---|---|---|---|---|---|
+| **must pass:** reversed summation | pass | pass | pass | pass | pass |
+| pairwise summation | pass | pass | pass | pass | pass |
+| 4-way unrolled partial sums | pass | pass | pass | pass | pass |
+| long double accumulator | pass | pass | pass | pass | pass |
+| FMA-contracted accumulate (outside assumption A3) | pass | pass | pass | pass | pass |
+| **must fail:** float32 accumulator | rejected (2e8 x) | rejected | rejected | rejected | rejected |
+| last term dropped | rejected | rejected | rejected | rejected | rejected |
+| inputs cast through float32 | rejected | rejected | rejected | rejected | rejected |
+| sigma^2 instead of 2 sigma^2 | rejected | - | - | - | - |
+| sign of coef0 flipped | - | - | rejected | rejected | rejected |
+
+(The FMA variant passes here but is *outside* the model: A3 assumes the products are rounded
+separately; a fused build has p roundings instead of 2p and additionally rounds the product
+only once, so the bound is not a theorem for it. It passed on this data; do not read that as a
+guarantee. The determinism contract requires -ffp-contract=off regardless.)
+
+**Detection floor.** A relative perturbation theta applied to the accumulated sum is first seen at
+theta ~ 0.7-2.3 x eps_dot(p) (swept in steps of 10^0.25): at p = 224, eps_dot = 2.5e-14 and the
+floor is 3.2e-14; at p = 7, 7.8e-16 and 5.6e-16-1.8e-15. **Anything below ~eps_dot(p) * S is
+invisible to this gate by construction** - including a defect that costs one rounding. The gate
+separates a different accumulator *width* from a different accumulator *order*, which is what it
+was built for; it does not separate a correct kernel from one with, say, a single dropped
+sub-ulp correction. The 15x looseness of gamma_p against sqrt(p) u (at p = 224) is real and costs exactly
+that much sensitivity at p = 224; float32 is still 8 orders above the floor.
+
+### 2c. The symmetric path, Omega_s = (K + a K*) / 2
+
+The Phase-1 fixture snapshot recorded 2048 ulp at one entry of a = -1 rbf (K - K* cancels) against
+1-8 ulp elsewhere, with no envelope covering Omega_s. Composing the bound (tests/bounds.py::bound_sym)
+in two stages:
+
+1. **Kernels keep their own scales.** B_K and B_K* are the bounds above, each in terms of its own S
+   (S* = S because |-x| = |x|). For poly this matters: K can be ~0 while S is large, so an
+   S-free (K-scaled) first stage fails exactly where base ~ 0.
+2. **The add rounds on the sum's scale.** fl(K + aK*) rounds at u |K + aK*| on each side; the 0.5
+   and a = +-1 are exact. With kappa = (|K_R| + |K*_R|)/2 (the condition scale *of the sum*):
+
+        |dOs| <= 0.5 (B_K + B_K*)(1 + u) + 2 u kappa
+
+   This is ABSOLUTE: a relative error divides by |Os|, which the cancellation drives toward 0.
+   kappa only scales stage 2; using it for stage 1 would be the "swap scales" error.
+
+**Result.** 0 violations over all 5,040 rows (blocks Os+1 and Os-1 for all five kernels); worst
+use 0.58 (linear, a = -1), 0.50 (rbf). R's `sym_kernel_matrix()` equals `0.5 * (K + a * K*)`
+evaluated in numpy on R's own K *bit for bit* in 840/840 (cell, kernel, a) cases, so the numpy
+assembly in the Phase-1 tests is a faithful copy of R's operation order.
+
+**Where the worst entries sit** (every cell and replicate; `cond` = |Os| / kappa):
+
+| kernel | a | max abs(d)/kappa | max ulp | cond at the max-ulp entry |
+|---|---|---|---|---|
+| rbf | +1 | 2.0e-13 | 1,717 | 1 |
+| rbf | -1 | 2.0e-13 | **67,108,864** | **1.1e-8** |
+| linear | +1 | 0 (K* = -K bitwise, Os = 0 exactly) | 0 | - |
+| linear | -1 | 2.2e-9 | 13,215,744 | 1 (the kernel's own sum cancels) |
+| poly2 / 3 / 4 | -1 | 1.9e-11 / 2.5e-11 / 3.2e-11 | 1.3e7 - 1.9e7 | 5e-6 - 1e-5 |
+| poly2 / 3 / 4 | +1 | 1.0e-11 / 2.1e-11 / 3.0e-11 | 7e4 - 2e5 | 1 |
+
+The "2048 ulp" of Phase 1 was a small-N figure: at N = 1000 the same entry type reaches 6.7e7 ulp.
+It sits where cond ~ 1e-8, i.e. where x.x' ~ 0 and K ~ K*, and it is an order-statistic artifact:
+the absolute error there is unchanged (2e-13 of kappa) while |Os| shrinks as 1/N^2. The ulp count
+was never the right unit for Omega_s. For a = -1 with linear/poly kernels the large abs(d)/kappa
+is the *first-stage* cancellation (the dot product itself, not the symmetrisation), already inside
+B_K.
+
+Predicted and confirmed: for the linear kernel K(X, -X) = -K(X, X) holds bitwise on both sides, so
+even Omega_s is *exactly zero* (use 0, 0 ulp) and odd Omega_s is exactly K.
 
 ### Fixture-level snapshot (N1=80, N2=37, p=7, uniform(-2,2); `pytest -s`)
 
-Self kernel, binding vs R: bit-equal fraction rbf 0.69, linear 0.50, poly2/3/4
-0.59; max |d|/max|K| 1.1e-16 – 4.2e-16 (all kernels); max relative 3.7e-15
-(rbf) to 1.0e-12 (poly4); median relative 0. Symmetric `Omega_s` assembled in
-numpy matches R's `sym_kernel_matrix()` to the same level (a=-1 rbf shows 2048
-ulp at one entry where `K - K*` cancels).
+Self kernel, binding vs R: bit-equal fraction rbf 0.69, linear 0.50, poly2/3/4 0.59; max |d|/max|K|
+1.1e-16 - 4.2e-16; max relative 3.7e-15 (rbf) to 1.0e-12 (poly4); median relative 0. The suite now
+*asserts* the bound on every block (self, cross, neg, sym even, sym odd) and prints `use` beside
+the old columns.
 
 ## 3. Probe and build checks
 

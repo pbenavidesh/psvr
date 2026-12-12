@@ -1,10 +1,20 @@
-"""Shared test machinery: fixture loader, drift metrics, drift reporting.
+"""Shared test machinery: fixture loaders, drift metrics, drift reporting.
 
-Phase 1 policy: tests COMPARE against the R-generated fixtures and REPORT the
-deviation. They do not assert a numeric tolerance -- the threshold has to be
-derived from the scaling study (scripts/scaling_study.py), not guessed. The
-only hard assertions are structural (layout, shape, finiteness, determinism,
-and binding-vs-driver bit equality, which is an identity, not a tolerance).
+Policy (Phase 1b). Three kinds of check, kept apart on purpose:
+
+  * IDENTITIES are asserted bit for bit: byte-exact preparation recipes, the
+    R-faithful ports of Algorithm 1 and 2 (same operations in the same order as
+    R, hence the same bits), binding-vs-driver equality.
+  * KERNEL parity is asserted against a DETERMINISTIC per-entry bound derived
+    from Higham Thm 3.1 (tests/bounds.py; derivation in its docstring and in
+    PHASE1_DRIFT.md section 2). It replaced the Phase-1 report-only policy and
+    the probabilistic sqrt(p) envelopes: a bound does not depend on how many
+    entries are examined. The bound is what the gate checks; the measured
+    maxima are reported next to it, as `use` = max |diff| / bound (<= 1 passes).
+  * SOLVER / LAPACK output from a drifted input is REPORTED, not asserted
+    against an invented tolerance: an SMO trajectory is not a bounded function
+    of Omega (PHASE1_DRIFT.md section 5), and a LU solution is only bounded
+    through cond(A), which the LS tests compute and use.
 """
 from __future__ import annotations
 
@@ -21,13 +31,13 @@ _ROWS: dict[str, list[dict]] = {}
 
 # ---------------------------------------------------------------- fixtures --
 class Fixtures:
-    def __init__(self, directory: Path = FIXTURE_DIR):
-        self.meta = json.loads((directory / "psvr_fixtures.json").read_text())
-        self._buf = np.fromfile(directory / "psvr_fixtures.bin", dtype=np.uint8)
+    def __init__(self, directory: Path = FIXTURE_DIR, stem: str = "psvr_fixtures"):
+        self.meta = json.loads((directory / f"{stem}.json").read_text())
+        self._buf = np.fromfile(directory / f"{stem}.bin", dtype=np.uint8)
         total = self.meta["provenance"]["bin_bytes"]
         assert self._buf.size == total, "fixture .bin does not match its manifest"
         self.provenance = self.meta["provenance"]
-        self.solver_cases = self.meta["solver_cases"]
+        self.solver_cases = self.meta.get("solver_cases", {})
 
     def has(self, name: str) -> bool:
         return name in self.meta["arrays"]
@@ -46,6 +56,12 @@ class Fixtures:
 @pytest.fixture(scope="session")
 def fx() -> Fixtures:
     return Fixtures()
+
+
+@pytest.fixture(scope="session")
+def fxb() -> Fixtures:
+    """Part-B fixtures (projection, spectral shift, LS-SVR systems): psvr_fixtures_b.*"""
+    return Fixtures(stem="psvr_fixtures_b")
 
 
 # ----------------------------------------------------------------- metrics --
@@ -100,7 +116,7 @@ def pytest_terminal_summary(terminalreporter):
     if not _ROWS:
         return
     tr = terminalreporter
-    tr.section("psvr Phase 1 drift report (no thresholds asserted)")
+    tr.section("psvr drift report (rows are measurements; asserted gates are in the test bodies)")
     for section, rows in _ROWS.items():
         keys = [k for k in rows[0] if k != "test"]
         for r in rows:
