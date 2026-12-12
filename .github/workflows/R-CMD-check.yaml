@@ -49,9 +49,10 @@ jobs:
         # local regression detector, not a CI gate. Exact FP equality between
         # the R reference and the C++ core is a property of one toolchain, not
         # of the algorithm — it holds on Windows R 4.5.3 and fails elsewhere
-        # for reasons that have nothing to do with correctness (R's `^` uses
-        # repeated multiplication for integer exponents while kernel_poly_cpp
-        # uses `powl`; macOS aarch64 has a 64-bit long double). The tolerance
+        # for reasons that have nothing to do with correctness (the R path's
+        # `^` is libm pow() while kernel_poly_cpp uses `powl`, so degree >= 3
+        # differs by up to 1 ULP off Windows; macOS aarch64 has a 64-bit long
+        # double). The tolerance
         # tier runs unconditionally and is what verifies correctness in CI.
         # See tests/testthat/helper-fp-tiers.R.
         #

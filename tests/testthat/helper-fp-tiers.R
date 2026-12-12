@@ -7,9 +7,12 @@
 ##   * macOS aarch64 has a 64-bit `long double` (identical to `double`), so
 ##     the long-double accumulator discipline the R and C++ paths rely on to
 ##     agree exactly collapses there.
-##   * The polynomial kernel differs by 1-2 ULP on every platform: R's `^`
-##     uses repeated multiplication for integer exponents, `kernel_poly_cpp`
-##     uses `powl`.
+##   * The polynomial kernel (degree >= 3) differs by up to 1 ULP off Windows:
+##     the legacy R path computes `^` through libm `pow(double, double)`
+##     (degree 2 is special-cased to `x * x`, hence exact), `kernel_poly_cpp`
+##     calls `powl` and rounds to double. (Corrected 2026-12-12: this comment
+##     used to say R's `^` is repeated multiplication. It is not -- measured:
+##     `x^3` equals `x*x*x` for only ~74% of random x on R 4.5.2/glibc.)
 ##
 ## Policy. The strict gates keep their original purpose — detecting
 ## intra-platform regressions across refactors — and are therefore run
@@ -33,6 +36,61 @@
 ## algorithmic divergence seen (6.1e-03). Values under test are O(1), so
 ## testthat's relative comparison is effectively absolute here.
 PSVR_FP_TOL <- 1e-12
+
+## Polynomial-kernel parity: exact where it holds, bounded where it does not
+## (added 2026-12-12, Task 2 of the standalone-build close-out).
+##
+## The legacy R path evaluates `(x'y + c)^d` through libm `pow(double, double)`
+## (degree 1 is the base itself, degree 2 is special-cased to `x * x`, in both
+## paths); `kernel_poly_cpp` calls `powl` and rounds the result to double.
+## On x86_64 Windows R 4.5.3 the two are bit-equal -- INFERRED, not measured
+## here, to be because mingw's `pow` also runs in extended precision. On
+## x86_64 Linux (R 4.5.2, glibc libm, gcc 15.2) they are NOT, for degree >= 3
+## only (degree 1-2 are exact there too).
+##
+## Measured on that Linux machine over every polynomial parity case in
+## test-rcpp-kernels.R (deg 1-4, N = 10/100/200, asymmetric, dispatch):
+## worst ELEMENT-WISE relative error 2.212e-16 = 1.00 ULP; zero elements
+## wrong by more than 1 ULP, and no growth from deg 3 (0.98) to deg 4 (1.00).
+## Both sides are single libm power evaluations whose own error is ~<= 1 ULP,
+## so the difference does not scale with d, with N, or with cancellation in
+## the (identical) base.
+##
+## PSVR_POLY_TOL = 1e-15. Derivation: two independent power evaluations each
+## within ~1 ULP of the exact value can differ by at most ~2 ULP; one ULP is
+## at most 2^-52 = 2.2e-16 relative, so the ceiling is ~4.4e-16. 1e-15 is
+## ~2.3x that ceiling and ~4.5x the observed worst, and ~3 orders of magnitude
+## below PSVR_FP_TOL, so it still discriminates: a wrong exponent or a lost
+## term is O(1), and even a float-for-double demotion (~1e-8) fails it by 7
+## orders. (An earlier draft of this derivation said d * eps from repeated
+## multiplication; the mechanism was wrong, the bound survives.)
+##
+## It is measured ELEMENT-WISE (max |a - b| / |b|), not through
+## expect_equal(): testthat's comparison scales the MEAN absolute difference
+## by the mean magnitude, which on these matrices reports ~1e-19 for a
+## 1-ULP deviation and would accept a deviation 10^7 times too large.
+##
+## Only x86_64 Linux and x86_64 Windows are measured. macOS aarch64 (64-bit
+## long double) is NOT measured for this bound; if the strict tier is ever
+## run there, expect to re-derive it. Platforms other than Windows take the
+## bounded branch.
+PSVR_POLY_TOL <- 1e-15
+
+psvr_poly_bit_exact <- function() identical(.Platform$OS.type, "windows")
+
+## Two expectations on EVERY platform (dim, then value), so the PASS count of
+## a file that calls this is the same on Windows and elsewhere. A branch that
+## asserted once here and twice there would make the suite's PASS total
+## platform-dependent -- the failure mode that produced two bad predictions.
+expect_poly_parity <- function(actual, expected, label = NULL) {
+  testthat::expect_identical(dim(actual), dim(expected), label = label)
+  if (psvr_poly_bit_exact()) {
+    testthat::expect_identical(actual, expected, label = label)
+  } else {
+    rel <- max(abs(actual - expected) / pmax(abs(expected), .Machine$double.xmin))
+    testthat::expect_lte(rel, PSVR_POLY_TOL, label = label)
+  }
+}
 
 ## Marginally-conditioned configuration tolerance.
 ## `Model 1 MAPE / poly_d3 / bk4=FALSE` converges on both engines but to
