@@ -17,6 +17,22 @@
 //   - BLAS dgemv for the matvec (warm-start refresh + post-loop
 //     refresh + unshrink-rebuild), invoked via F77_CALL(dgemv) +
 //     FCONE so R's BLAS implementation is used directly.
+// All of the above describes the R BUILD ONLY.
+//
+// STANDALONE BUILD (-DPSVR_STANDALONE_BUILD) -- the contract, in short;
+// the full text lives in core_smo_types.h:
+//   guarantees:  no R/Rcpp headers; no BLAS and no external symbols
+//                (dgemv_ is neither declared nor needed -- the matvec is
+//                a self-contained column-order loop, documented at
+//                matvec() in core_smo_solve.cpp); double accumulators
+//                (accum_t == double); Index arithmetic with no int cap;
+//                deterministic for a fixed toolchain/flags, provided FP
+//                contraction is off (-ffp-contract=off), SSE2 doubles,
+//                no -ffast-math.
+//   NOT:         bit-identical to the R build, to engine = "r", or
+//                across platforms/compilers. Expect agreement to numerical
+//                precision on converged fits only; iteration counts and
+//                the iterate at max_iter may differ.
 
 #ifndef PSVR_CORE_SMO_SOLVE_H
 #define PSVR_CORE_SMO_SOLVE_H

@@ -1,7 +1,8 @@
 // psvr — Portable C++ core: linear kernel.
 //
 // Pure-C++ port of src/kernel_linear.cpp (F6). See core_kernel_rbf.cpp
-// for the long-double accumulator rationale.
+// for the long-double accumulator rationale. The accumulator is `accum_t`
+// (long double in the R build, double under PSVR_STANDALONE_BUILD).
 
 #include "core_kernel.h"
 
@@ -14,10 +15,10 @@ void kernel_linear(const double* X1, const double* X2,
   // input (R's default), column-major output.
   for (Index i = 0; i < N1; ++i) {
     for (Index j = 0; j < N2; ++j) {
-      long double dot_ld = 0.0L;
+      accum_t dot_ld = 0.0;
       for (Index k = 0; k < p; ++k) {
         const double pp = X1[k * N1 + i] * X2[k * N2 + j];
-        dot_ld += static_cast<long double>(pp);
+        dot_ld += static_cast<accum_t>(pp);
       }
       out[j * N1 + i] = static_cast<double>(dot_ld);
     }

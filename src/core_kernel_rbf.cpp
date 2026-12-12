@@ -13,7 +13,10 @@
 // Long-double accumulator: R's sum() in src/main/summary.c declares
 // LDOUBLE accumulators which become 80-bit extended precision on x87
 // (mingw-w64 / Rtools). A plain `double` accumulator drifts at ~5e-17
-// per output entry, breaking snapshots.
+// per output entry, breaking snapshots. The accumulator type is
+// `accum_t` (core_smo_types.h): long double in the R build (above),
+// plain double under PSVR_STANDALONE_BUILD, which trades that R-parity
+// for a fixed width on every platform.
 //
 // Memory layout: X1 (N1 × p) and X2 (N2 × p) are column-major (R's
 // default). Output is also column-major N1 × N2.
@@ -31,11 +34,11 @@ void kernel_rbf(const double* X1, const double* X2,
   // R's matrix indexing X1(i, k) is X1[k * N1 + i] in column-major.
   for (Index i = 0; i < N1; ++i) {
     for (Index j = 0; j < N2; ++j) {
-      long double sq_dist_ld = 0.0L;
+      accum_t sq_dist_ld = 0.0;
       for (Index k = 0; k < p; ++k) {
         const double d  = X1[k * N1 + i] - X2[k * N2 + j];
         const double dd = d * d;
-        sq_dist_ld += static_cast<long double>(dd);
+        sq_dist_ld += static_cast<accum_t>(dd);
       }
       const double sq_dist = static_cast<double>(sq_dist_ld);
       out[j * N1 + i] = std::exp(-sq_dist / sigma2);

@@ -10,14 +10,18 @@
 // twice; the implementation computes the full matrix (no upper-
 // triangle shortcut, matching the R baseline).
 //
-// Bit-identicality discipline (per F6 / paper TODO #8):
+// Bit-identicality discipline (per F6 / paper TODO #8) -- R BUILD:
 //   - RBF/linear/poly accumulate the inner reduction in `long double`
 //     (matches R's LDOUBLE in `sum()`). A naive `double` accumulator
 //     drifts at ~5e-17 for RBF, ~2e-15 for linear.
 //   - polynomial degree >= 3 uses std::pow(long double, long double)
 //     (matches R's powl via R_POW under HAVE_LONG_DOUBLE). degree == 2
 //     uses the special-case base * base. Plain std::pow(double, double)
-//     drifts at ~9e-13.
+//     drifts at ~9e-13 (core_kernel_poly.cpp records ~1e-13; unreconciled).
+// STANDALONE BUILD (-DPSVR_STANDALONE_BUILD): the accumulator and the
+// pow() argument type are `accum_t` == double (core_smo_types.h), so the
+// three kernels carry exactly the drifts quoted above relative to R and
+// are NOT bit-identical to the R build. See core_smo_types.h.
 
 #ifndef PSVR_CORE_KERNEL_H
 #define PSVR_CORE_KERNEL_H

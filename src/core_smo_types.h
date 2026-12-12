@@ -21,6 +21,51 @@
 // The engine = "r" fallback path uses the R reference algorithm
 // directly; the engine = "rcpp" path uses this core via the Rcpp
 // binding layer.
+//
+// ---------------------------------------------------------------------
+// BUILD FLAVOURS AND THE STANDALONE CONTRACT
+// ---------------------------------------------------------------------
+// The core compiles in two flavours, selected by PSVR_STANDALONE_BUILD.
+//
+// R build (default; macro undefined)
+//   - Matvec calls Fortran BLAS dgemv via F77_CALL(dgemv) + FCONE, so R's
+//     own BLAS is linked (src/Makevars: PKG_LIBS = $(BLAS_LIBS) $(FLIBS)).
+//   - Extended-precision sites use `long double` (see accum_t below).
+//   - Goal: bit-identical to the engine = "r" reference ON THE SAME
+//     toolchain and platform. This is what tests/testthat gates.
+//
+// Standalone build (-DPSVR_STANDALONE_BUILD; no R, Rcpp or BLAS)
+//   GUARANTEES
+//   - No R headers, no Rcpp, no BLAS/LAPACK, no Fortran runtime: the
+//     translation units need only a C++14 compiler and libstdc++/libc++.
+//     No external symbol (in particular no dgemv_) is required at link.
+//   - A self-contained matvec (traversal order documented at the
+//     matvec() definition in core_smo_solve.cpp); N is used as Index
+//     (ptrdiff_t) with no narrowing to int, so N*N may exceed INT_MAX.
+//   - Every accumulator is plain `double` (accum_t == double), and
+//     polynomial degree >= 3 uses std::pow(double, double).
+//   - For a fixed input, compiler and flags the result is deterministic
+//     run to run. Cross-platform agreement is to numerical precision,
+//     not to the bit, and additionally REQUIRES: IEEE-754 binary64 with
+//     SSE2-style (no x87 extended) evaluation, floating-point
+//     contraction disabled (GCC/Clang: -ffp-contract=off; GCC's default
+//     is =fast, which fuses multiply-adds on FMA targets such as
+//     aarch64 and x86 -march=native), and no -ffast-math. Also the
+//     libm exp()/pow() are not correctly rounded and differ between
+//     platforms, so even then agreement is to a few ulp, not zero.
+//
+//   DOES NOT GUARANTEE
+//   - It is NOT bit-identical to the R build. Double accumulators
+//     replace long double in the kernels (RBF/linear/poly) and in the
+//     solver's y-mean and bias sums, and a column-order loop replaces
+//     R's BLAS. Iteration counts can differ on hard problems, and a fit
+//     that stops at max_iter may stop at a different iterate.
+//   - It is NOT a proof that bit-identicality survives a language port.
+//     That claim is false; see PSVR_STATUS.md (section 6.1).
+//   - Non-finite inputs are not detected (no NaN/Inf checks, nothing
+//     validates y > 0); the caller validates, as the R layer does.
+//
+// Column-major input is mandatory in both flavours (see core_kernel.h).
 
 #ifndef PSVR_CORE_SMO_TYPES_H
 #define PSVR_CORE_SMO_TYPES_H
@@ -31,6 +76,22 @@
 namespace psvr {
 
 using Index    = std::ptrdiff_t;
+
+// Accumulator for the extended-precision reductions: the kernel inner
+// sums (core_kernel_*.cpp), the solver's mean(y) and the bias sum
+// (core_smo_solve.cpp), and the polynomial pow() argument type.
+//   R build:    long double -- matches R's LDOUBLE in sum() / powl() and is
+//               load-bearing for bit-equality with engine = "r" for the
+//               kernels. (On x87 targets this is 80-bit; it is 64-bit on
+//               MSVC and Apple arm64, where it silently equals double.)
+//   standalone: double      -- fixed width on every platform, so the
+//               build is portable and deterministic, at the cost of
+//               R bit-parity. Do not "fix" this back to long double.
+#ifdef PSVR_STANDALONE_BUILD
+using accum_t  = double;
+#else
+using accum_t  = long double;
+#endif
 using Vec      = std::vector<double>;
 using IndexVec = std::vector<Index>;
 // std::vector<bool> is not an addressable contiguous array; use

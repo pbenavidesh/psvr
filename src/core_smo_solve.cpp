@@ -15,22 +15,14 @@
 #include "core_smo_solve.h"
 #include "core_block_k4.h"
 
-// BLAS dgemv access. We need to match R's `Omega %*% v` exactly, which
-// in R dispatches to BLAS dgemv with R's BLAS implementation. In the
-// R-build, include R's BLAS headers so F77_CALL(dgemv) ... FCONE link
-// to R's BLAS. In the standalone build (defining PSVR_STANDALONE_BUILD),
-// declare dgemv_ via extern "C" and define no-op stubs for the macros;
-// the standalone smoke check provides a stub dgemv_ symbol.
-#ifdef PSVR_STANDALONE_BUILD
-extern "C" {
-  void dgemv_(const char* trans, const int* m, const int* n,
-              const double* alpha, const double* A, const int* lda,
-              const double* x, const int* incx,
-              const double* beta, double* y, const int* incy);
-}
-#define F77_CALL(x) x ## _
-#define FCONE
-#else
+// Matvec access. R build: we need to match R's `Omega %*% v` exactly,
+// which in R dispatches to BLAS dgemv with R's BLAS implementation, so
+// include R's BLAS headers and call F77_CALL(dgemv) ... FCONE.
+// Standalone build (PSVR_STANDALONE_BUILD): no BLAS at all. dgemv_ is
+// NOT declared and nothing here references it; matvec() below is a
+// self-contained loop. See core_smo_types.h for the full standalone
+// contract.
+#ifndef PSVR_STANDALONE_BUILD
 #include <R_ext/BLAS.h>
 #include <R_ext/RS.h>
 #endif
@@ -40,6 +32,37 @@ namespace psvr {
 namespace {
 
 // y_out := Omega * v   (N×N dense, column-major; both inputs caller-owned)
+#ifdef PSVR_STANDALONE_BUILD
+// Standalone matvec: self-contained, no BLAS, no int narrowing (N, i, j
+// are Index == ptrdiff_t throughout, so N*N may exceed INT_MAX).
+//
+// Traversal order -- this is the reference-BLAS dgemv order for
+// trans = 'N', alpha = 1, beta = 0, incx = incy = 1, column-major A:
+//   1. y := 0 explicitly. (beta == 0 means y is never read, so any
+//      NaN/garbage already in y_out cannot leak in; the naive stub this
+//      replaces computed `a*acc + b*y` and propagated NaN from y.)
+//   2. for j = 0..N-1 (columns, OUTER):   t = alpha * v[j]
+//        for i = 0..N-1 (rows, INNER):    y[i] += t * Omega[j*N + i]
+// Each y[i] is therefore the left-to-right sum over j of Omega(i,j)*v[j]
+// accumulated in plain double, in increasing j. The inner loop walks one
+// contiguous column, which is also the cache-friendly order. Reference
+// BLAS versions have skipped columns with v[j] == 0 (not all do);
+// that is not reproduced here (adding +0.0 leaves y unchanged except for
+// the sign of a zero and Inf/NaN propagation, neither of which the
+// solver relies on).
+// This matches the reference BLAS loop nest. It does NOT match R's
+// bundled/optimised BLAS bit for bit (OpenBLAS/MKL/Accelerate reorder,
+// block and FMA); that is by design -- see core_smo_types.h.
+inline void matvec(const double* Omega, Index N,
+                   const double* v, double* y_out) {
+  for (Index i = 0; i < N; ++i) y_out[i] = 0.0;
+  for (Index j = 0; j < N; ++j) {
+    const double t = v[j];  // alpha * x(j) with alpha == 1 (exact)
+    const double* col = Omega + j * N;
+    for (Index i = 0; i < N; ++i) y_out[i] += t * col[i];
+  }
+}
+#else
 inline void matvec(const double* Omega, Index N,
                    const double* v, double* y_out) {
   const int Ni = static_cast<int>(N);
@@ -50,6 +73,7 @@ inline void matvec(const double* Omega, Index N,
   F77_CALL(dgemv)(&trans, &Ni, &Ni, &alpha, Omega, &Ni,
                   v, &inc, &beta, y_out, &inc FCONE);
 }
+#endif
 
 }  // anonymous namespace
 
@@ -70,8 +94,8 @@ FitResult smo_fit(const double* Omega, Index N,
 
   // tol_eff is the per-pair tolerance reference scale: tol*mean(y).
   // R: tol_eff <- tol * mean(y)
-  long double y_sum_ld = 0.0L;
-  for (Index k = 0; k < N; ++k) y_sum_ld += static_cast<long double>(y[k]);
+  accum_t y_sum_ld = 0.0;
+  for (Index k = 0; k < N; ++k) y_sum_ld += static_cast<accum_t>(y[k]);
   const double y_bar   = static_cast<double>(y_sum_ld / N);
   const double tol_eff = opts.tol * y_bar;
 
@@ -434,21 +458,21 @@ FitResult smo_fit(const double* Omega, Index N,
 
   // ---- Bias recovery ----
   const double tol_sv = 1e-10;
-  long double b_sum_ld = 0.0L;
+  accum_t b_sum_ld = 0.0;
   Index n_free = 0;
   for (Index k = 0; k < N; ++k) {
     if (alpha[k] > tol_sv && alpha[k] < C_k[k] - tol_sv) {
-      b_sum_ld += static_cast<long double>(tau_alpha[k]);
+      b_sum_ld += static_cast<accum_t>(tau_alpha[k]);
       ++n_free;
     }
     if (alpha_star[k] > tol_sv && alpha_star[k] < C_k[k] - tol_sv) {
-      b_sum_ld += static_cast<long double>(tau_alphastar[k]);
+      b_sum_ld += static_cast<accum_t>(tau_alphastar[k]);
       ++n_free;
     }
   }
   double b = 0.0;
   if (n_free > 0) {
-    b = static_cast<double>(b_sum_ld / static_cast<long double>(n_free));
+    b = static_cast<double>(b_sum_ld / static_cast<accum_t>(n_free));
   } else {
     // Sandwich path: bub = min(tau over I_down), blb = max(tau over I_up)
     double bub =  std::numeric_limits<double>::infinity();
