@@ -14,7 +14,7 @@ license = { text = "MIT" }
 authors = [{ name = "Pablo Benavides-Herrera" }]
 # FLOORS -- declared, not all tested; see DESIGN.md "Floors".
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26"]
+dependencies = ["numpy>=1.26", "scipy>=1.11.4"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
