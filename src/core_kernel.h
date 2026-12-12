@@ -26,9 +26,19 @@
 
 namespace psvr {
 
+// Indexing convention (applies to kernel_rbf, kernel_linear, kernel_poly):
+// X1 (N1 × p), X2 (N2 × p) and `out` (N1 × N2) are ALL COLUMN-MAJOR,
+// matching R's default. Feature k of sample i is X1[k*N1 + i]; feature
+// k of sample j is X2[k*N2 + j]; K(i, j) is written to out[j*N1 + i].
+// The leading dimension is the number of SAMPLES (N1 / N2), not p.
+//
+// This is easy to get wrong: a C-order (row-major) array, e.g. a
+// numpy default, is NOT accepted here. Passing one raises no error and
+// no warning — the same bytes are read as a different (scrambled)
+// N × p matrix, so the kernel values come out wrong. Bindings must
+// pass Fortran-order data (numpy: np.asfortranarray).
+//
 // RBF kernel: K(x, x') = exp(-||x - x'||^2 / (2 * sigma^2))
-// X1 is N1 × p (row-major), X2 is N2 × p (row-major).
-// Output `out` is N1 × N2 column-major (matches R's matrix layout).
 void kernel_rbf(const double* X1, const double* X2,
                 Index N1, Index N2, Index p, double sigma,
                 double* out);
