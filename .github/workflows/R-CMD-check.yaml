@@ -20,7 +20,7 @@ jobs:
       matrix:
         config:
           - {os: macos-latest,   r: 'release'}
-          - {os: windows-latest, r: 'release'}
+          - {os: windows-latest, r: 'release', strict: true}
           - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,   r: 'release'}
           - {os: ubuntu-latest,   r: 'oldrel-1'}
@@ -45,25 +45,38 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
-        # NOT_CRAN=false on every job: the strict bit-identicality gates are a
-        # local regression detector, not a CI gate. Exact FP equality between
-        # the R reference and the C++ core is a property of one toolchain, not
-        # of the algorithm — it holds on Windows R 4.5.3 and fails elsewhere
-        # for reasons that have nothing to do with correctness (the R path's
-        # `^` is libm pow() while kernel_poly_cpp uses `powl`, so degree >= 3
-        # differs by up to 1 ULP off Windows; macOS aarch64 has a 64-bit long
-        # double). The tolerance
-        # tier runs unconditionally and is what verifies correctness in CI.
-        # See tests/testthat/helper-fp-tiers.R.
+        # NOT_CRAN is set per job from `matrix.config.strict`: 'true' on the
+        # windows-latest job only, 'false' everywhere else. `true` un-skips every
+        # skip_on_cran() test: the strict bit-identicality gates (engine
+        # equivalence [strict], the poly parity gate), the golden snapshot gates
+        # (test-bit-identical, test-psvr-direct, the engine='r' F4 snapshot),
+        # and block-k4, sym-type-arg and trace. The tolerance tier runs on
+        # every job regardless. A red Windows job must be read PER TEST: it is
+        # not automatically the poly-parity inference failing.
         #
-        # This must be pinned HERE, and it must be pinned explicitly. setup-r@v2
-        # exports NOT_CRAN=true to GITHUB_ENV (alongside R_LIBS_USER, TZ and
-        # _R_CHECK_SYSTEM_CLOCK_), and GITHUB_ENV overrides job-level env for
-        # every subsequent step. Deleting this block does not leave NOT_CRAN
-        # unset — it lets setup-r's `true` through and turns the strict gates
-        # on for all five jobs. Step-level env outranks GITHUB_ENV.
+        # Why Windows: exact FP equality between the R reference and the C++
+        # core is a property of one toolchain, not of the algorithm. It was
+        # measured on Windows R 4.5.3 and fails on x86_64 Linux for reasons that
+        # have nothing to do with correctness (the R path's `^` is libm pow()
+        # while kernel_poly_cpp uses `powl`, so degree >= 3 differs by up to 1
+        # ULP off Windows; macOS aarch64 has a 64-bit long double). Whether
+        # windows-latest / R release (today's Rtools, not 4.5.3) still
+        # reproduces it is exactly what this job measures. The Windows branch of
+        # expect_poly_parity() asserts bit-equality on an INFERENCE about mingw's
+        # pow and has never been run: if this job goes red, that is a result,
+        # not a regression to patch. See tests/testthat/helper-fp-tiers.R.
+        #
+        # This must be set HERE, at step level. setup-r@v2 exports
+        # NOT_CRAN=true to GITHUB_ENV whenever it is not already set, and
+        # GITHUB_ENV overrides job-level env for every subsequent step, so
+        # deleting this block does not leave NOT_CRAN unset: it lets setup-r's
+        # `true` through and turns the strict gates on for all five jobs.
+        # Step-level env outranks GITHUB_ENV. (Audited: neither
+        # check-r-package@v2 nor rcmdcheck 1.4.0 sets NOT_CRAN; this is the
+        # only site in the repo.) A matrix entry without `strict` evaluates to
+        # null, so the expression yields 'false'.
         env:
-          NOT_CRAN: 'false'
+          NOT_CRAN: ${{ matrix.config.strict && 'true' || 'false' }}
         with:
           upload-snapshots: true
           # Pinned explicitly rather than relying on the action's default, so

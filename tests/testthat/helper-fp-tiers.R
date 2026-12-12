@@ -16,12 +16,15 @@
 ##
 ## Policy. The strict gates keep their original purpose — detecting
 ## intra-platform regressions across refactors — and are therefore run
-## under `skip_on_cran()`. They are a LOCAL gate: no CI job runs them.
-## An earlier configuration pinned `NOT_CRAN: true` on `ubuntu-latest
-## (release)` on the premise that x86_64 was the relevant axis. It is not:
-## the divergence tracks the libm and R version, not the architecture, and
-## that job failed the polynomial gates on x86_64 Linux while the same
-## assertions hold on x86_64 Windows R 4.5.3. Alongside each strict gate
+## under `skip_on_cran()`. Locally they run under NOT_CRAN=true; in CI exactly
+## one job runs them, `windows-latest` (matrix `strict: true`, since 2026-12-12),
+## and the other four run the tolerance tier only. An earlier configuration
+## pinned `NOT_CRAN: true` on `ubuntu-latest (release)` on the premise that
+## x86_64 was the relevant axis. It is not: the divergence tracks the libm and
+## R version, not the architecture, and that job failed the polynomial gates on
+## x86_64 Linux while the same assertions hold on x86_64 Windows R 4.5.3. The
+## Windows job is also the first to run the Windows branch of
+## expect_poly_parity() anywhere; a failure there tests the pow inference below. Alongside each strict gate
 ## sits a tolerance assertion that runs unconditionally, so correctness is
 ## still verified on all five CI platforms.
 ##

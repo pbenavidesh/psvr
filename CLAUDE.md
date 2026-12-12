@@ -176,8 +176,19 @@ The RBF kernel and polynomial kernels of even degree satisfy both.
   - **`skip_on_cran()` silently disables everything under `NOT_CRAN=false`.** The
     same file reported `18 PASS / 0 FAIL / 0 SKIP` under `NOT_CRAN=true` and
     `0 PASS / 0 FAIL / 6 SKIP` under `false`. "No failures" was true of both. CI
-    pins `NOT_CRAN: 'false'`, so a gate that does not state its SKIP count can
-    certify a run in which nothing executed.
+    sets `NOT_CRAN` per job from the matrix: `'false'` on four of the five jobs
+    (so a gate that does not state its SKIP count can certify a run in which
+    nothing executed) and `'true'` on `windows-latest` (`strict: true`, since
+    2026-12-12), the one job that runs the strict tier. That Windows job's first
+    result is pending: it is the first instrument to exercise the Windows branch
+    of `expect_poly_parity()`, which asserts bit-equality on an inference.
+  - **Every PASS/SKIP figure is meaningful only with its platform and `NOT_CRAN`
+    setting attached.** `PASS 1171` was a Windows x86_64 figure; at the same commit
+    x86_64 Linux gave `FAIL 7 / PASS 1164` because seven poly parity gates hold
+    bit-exactly only on Windows (`PSVR_STATUS.md` §2.26). Since 2026-12-12 those
+    gates are tiered (`expect_poly_parity()`), so `FAIL 0` is attainable on both
+    platforms and `PASS` is platform-independent: **1185 measured on Linux x86_64;
+    Windows derived (1171 + 14), unmeasured.** Do not carry a count across machines.
 - **Stage by explicit path. NEVER `git add -A` / `git add .`.** Name every file.
   A blanket add sweeps in build artefacts that the working tree happens to be
   carrying, and they reach the tarball. Measured: `rmarkdown::render("README.Rmd")`
