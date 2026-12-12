@@ -142,11 +142,54 @@ pybind11 >= 2.13, CMake >= 3.18).
   contract and the build does not add `-msse2 -mfpmath=sse`), MSVC
   (`/fp:precise` is set but unverified), clang, macOS, Windows, arm64.
 
-## Packaging blocker (out of scope now, blocks publishing)
+## Packaging: the sdist decision (A5; recorded, NOT implemented)
 
-The extension compiles `../src/core_*.cpp`, which is outside `python/`. An
-editable or wheel build from a source tree works; **an sdist does not contain
-the core and cannot be built from.** Solving that (a build-time copy into the
-sdist, or moving the core under a shared directory) must precede any
-publishing, and the "do not copy or vendor the core" decision will need
-re-reading then.
+**Problem.** The extension compiles `../src/core_*.cpp`, outside `python/`. An editable or wheel
+build from a source tree works; an sdist contains only `python/`, so it cannot be built from.
+scikit-build-core's `sdist.include` takes paths relative to the project root and cannot reach
+`../src`.
+
+**Ruled out.** Restructuring `src/` (moving the core under a shared directory): that layout is what
+CRAN reviewed and what `R CMD build` expects, and the `.Rbuildignore` entry `^python$` keeps the
+other direction clean. Not touched.
+
+**Options evaluated.**
+
+| | option | sdist builds | source of truth in git | cost |
+|---|---|---|---|---|
+| a | leave as is; ship wheels only, `pip install git+...#subdirectory=python` for source installs | no PyPI sdist | one | no sdist for distro/conda packagers or exotic platforms; pip's git build works because the whole checkout, `../src` included, is present |
+| b | commit a copy (or symlink, or submodule) of the core under `python/` | yes | **two** (or a symlink Windows/zip tools break) | a second committed copy that can drift: exactly what the Phase-1 "do not copy or vendor" decision guarded against |
+| c | **the sdist step copies the core** into `python/_core_src/` (generated, git-ignored, never committed), with a manifest; `CMakeLists.txt` uses `_core_src/` when present, `../src` otherwise | yes | **one** | listed below |
+
+**Recommendation: (c).** It is the only option that gives a PyPI sdist without a second committed
+copy. The Phase-1 rule's purpose was "no second source of truth in git"; a generated,
+manifest-checked, uncommitted copy that exists only inside the sdist archive does not create one,
+but the rule's wording ("do not copy") needs the exception recorded here.
+
+**What (c) costs, concretely.**
+
+1. **An in-tree build backend** (`backend-path = ["tools"]`, `build-backend = "_psvr_backend"`, ~30
+   lines) that delegates to `scikit_build_core.build` and wraps `build_sdist` to copy the core files
+   first. skbuild-core has no pre-sdist hook; this is the standard way to get one.
+2. **An explicit file list**, not a glob: the core files (`core_*.cpp`, `core_*.h`) and none of the
+   Rcpp-facing ones (`binding_*.cpp`, `RcppExports.cpp`). Today `CMakeLists.txt` names them; the
+   backend must read the same list (one definition, not two).
+3. **A manifest inside the sdist**: source git SHA, `sha256` of each copied file, and the date.
+   A CI check compares it to `../src` on the release commit, so a stale copy cannot be published.
+   `sdist.use-gitignore` must be turned off (or `_core_src/**` listed in `sdist.include`) because the
+   generated directory is git-ignored by design.
+4. **A second compile path**: when `_core_src/` exists CMake builds from it, otherwise from `../src`.
+   The sdist path is only exercised if something builds it, so the release gate must do
+   `python -m build --sdist`, unpack in an empty directory *outside the repo*, build that, and run the
+   suite (including the `-ffp-contract=off` log check, since the compile lines are the ones that
+   matter). Without that gate the sdist path is untested code.
+5. **The R package is unaffected** and must stay so: `^python$` is in `.Rbuildignore`, and `_core_src/`
+   lives under `python/`.
+6. **Licence/attribution**: the core is MIT, same as the package; the sdist's `LICENSE` and the
+   manifest should say where the files came from.
+
+**Revisit if** the R package's file layout changes, or if the core is ever published as its own
+package (then both languages depend on it and the question disappears).
+
+**What the Phase-1 sdist test covers today:** `tests/test_layout.py` checks the source-tree layout
+only; nothing tests an sdist (there is none).
