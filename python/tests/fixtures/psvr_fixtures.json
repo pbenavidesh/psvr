@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "generated_utc": "2026-12-12 22:32:21 UTC",
+    "generated_utc": "2026-12-12 22:46:20 UTC",
     "generator": "python/tests/fixtures/generate_fixtures.R",
     "psvr_version": "0.1.0",
     "psvr_install": "R 4.5.2; x86_64-pc-linux-gnu; 2026-12-12 22:30:46 UTC; unix",
-    "psvr_git_sha": "c287c464bcb44365cc9796de4575e1486b7971b1",
+    "psvr_git_sha": "80957b57fb1300ce428f9759a01387053468c283",
     "psvr_source_dirty_in_R_src": false,
     "r_version": "R version 4.5.2 (2025-10-31)",
     "platform": "x86_64-pc-linux-gnu",
@@ -31,23 +31,41 @@
     "cxx": "g++ -std=gnu++17",
     "cxx_version": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
     "cxxflags": "-g -O2 -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -ffile-prefix-map=/build/r-base-gvLXiX/r-base-4.5.2=. -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -fcf-protection -fdebug-prefix-map=/build/r-base-gvLXiX/r-base-4.5.2=/usr/src/r-base-4.5.2-1ubuntu2 -Wdate-time -D_FORTIFY_SOURCE=3",
+    "fp_contraction_in_R_build": "gcc default (-ffp-contract=fast; R's CXXFLAGS has no -ffp-contract flag) on a baseline x86-64 target (no -march / -mfma), so no FMA instruction existed to fuse. NOT comparable with an arm64 or -march=native regeneration.",
+    "blas_realpath": "/usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.1",
+    "blas_is_reference_netlib": true,
     "r_build_flavour": "R build: accum_t = long double, powl for degree >= 3, BLAS dgemv matvec",
     "sizeof_longdouble": 16,
     "longdouble_digits": 64,
     "rng_kind": ["Mersenne-Twister", "Inversion", "Rejection"],
     "seeds": {
-      "kernels": 20261212,
-      "solver": 7
+      "kernels": 20261212
     },
     "dims": {
       "kern": {
         "N1": 80,
         "N2": 37,
         "p": 7
-      },
-      "solver": {
+      }
+    },
+    "solver_datasets": {
+      "ds1": {
+        "seed": 7,
         "N": 100,
-        "p": 4
+        "p": 4,
+        "y": "smooth"
+      },
+      "ds2": {
+        "seed": 11,
+        "N": 150,
+        "p": 4,
+        "y": "lognorm"
+      },
+      "ds3": {
+        "seed": 13,
+        "N": 80,
+        "p": 3,
+        "y": "extreme"
       }
     },
     "kernel_params": {
@@ -66,18 +84,27 @@
       "poly4": {
         "degree": 4,
         "coef0": 1
+      },
+      "poly2neg": {
+        "degree": 2,
+        "coef0": -1
       }
     },
     "byte_order": "little",
     "float_format": "IEEE-754 binary64",
     "array_order": "column-major (Fortran) for every array",
-    "bin_bytes": 1890236
+    "bin_bytes": 4457028
   },
   "solver_cases": {
     "m1_rbf": {
       "model": "mape",
       "a": null,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -99,6 +126,11 @@
       "model": "mape",
       "a": null,
       "kernel": "poly3",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -120,6 +152,19 @@
       "model": "mape_sym",
       "a": 1,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 1.64182416302509,
+          "lambda_max_hat": 23.1348379421893,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -141,6 +186,19 @@
       "model": "mape_sym",
       "a": -1,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 0.0774713869994805,
+          "lambda_max_hat": 9.59580256576616,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -162,6 +220,19 @@
       "model": "mape_sym",
       "a": 1,
       "kernel": "poly2",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 19.0325975232884,
+          "lambda_max_hat": 862.507954668734,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
       "opts": {
         "C": 0.1,
         "eps": 5,
@@ -183,6 +254,11 @@
       "model": "mape",
       "a": null,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -204,6 +280,11 @@
       "model": "mape",
       "a": null,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -225,6 +306,11 @@
       "model": "mape",
       "a": null,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -246,6 +332,11 @@
       "model": "mape",
       "a": null,
       "kernel": "rbf",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
       "opts": {
         "C": 10,
         "eps": 5,
@@ -262,6 +353,246 @@
       "iterations": 128,
       "joint_updates": 127,
       "k2_fallbacks": 0
+    },
+    "m1_rbf_lognorm": {
+      "model": "mape",
+      "a": null,
+      "kernel": "rbf",
+      "dataset": "ds2",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": true,
+      "iterations": 13923,
+      "joint_updates": 13747,
+      "k2_fallbacks": 174
+    },
+    "m1_rbf_extreme": {
+      "model": "mape",
+      "a": null,
+      "kernel": "rbf",
+      "dataset": "ds3",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": true,
+      "iterations": 16583,
+      "joint_updates": 14964,
+      "k2_fallbacks": 1617
+    },
+    "m2_even_rbf_lognorm": {
+      "model": "mape_sym",
+      "a": 1,
+      "kernel": "rbf",
+      "dataset": "ds2",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 2.38214991405614,
+          "lambda_max_hat": 33.4360670547605,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": true,
+      "iterations": 17958,
+      "joint_updates": 17708,
+      "k2_fallbacks": 248
+    },
+    "m2_odd_rbf_extreme": {
+      "model": "mape_sym",
+      "a": -1,
+      "kernel": "rbf",
+      "dataset": "ds3",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 0.0454491297815125,
+          "lambda_max_hat": 10.3004923907629,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": true,
+      "iterations": 26280,
+      "joint_updates": 23760,
+      "k2_fallbacks": 2518
+    },
+    "m2_odd_poly2neg": {
+      "model": "mape_sym",
+      "a": -1,
+      "kernel": "poly2neg",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "shifted",
+          "lambda_min_hat": -209.115066929056,
+          "lambda_max_hat": -280.508788705971,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": true,
+      "iterations": 1149,
+      "joint_updates": 236,
+      "k2_fallbacks": 911
+    },
+    "m1_linear_cap": {
+      "model": "mape",
+      "a": null,
+      "kernel": "linear",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": false,
+      "iterations": 100000,
+      "joint_updates": 93561,
+      "k2_fallbacks": 6439
+    },
+    "m2_even_poly4_cap": {
+      "model": "mape_sym",
+      "a": 1,
+      "kernel": "poly4",
+      "dataset": "ds1",
+      "preparation": {
+        "diag_jitter": 5e-07,
+        "spectral": {
+          "branch": "no_shift",
+          "lambda_min_hat": 926.877372661119,
+          "lambda_max_hat": 39770.3624969921,
+          "n_power_iterations": [
+            5,
+            5
+          ]
+        }
+      },
+      "opts": {
+        "C": 10,
+        "eps": 5,
+        "tol": 0.001,
+        "max_iter": 100000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": false,
+      "iterations": 100000,
+      "joint_updates": 95108,
+      "k2_fallbacks": 4892
+    },
+    "m1_rbf_lognorm_cap": {
+      "model": "mape",
+      "a": null,
+      "kernel": "rbf",
+      "dataset": "ds2",
+      "preparation": {
+        "diag_jitter": 1e-06,
+        "spectral": null
+      },
+      "opts": {
+        "C": 1000,
+        "eps": 0.5,
+        "tol": 0.001,
+        "max_iter": 3000,
+        "n_check": -1,
+        "n_freeze": 5,
+        "block_k4_enabled": true,
+        "alpha_couple": 0.5,
+        "warm_start_check": true,
+        "trace": false
+      },
+      "converged": false,
+      "iterations": 3000,
+      "joint_updates": 1882,
+      "k2_fallbacks": 1118
     }
   },
   "arrays": {
@@ -535,7 +866,7 @@
       "offset": 1097752,
       "nbytes": 51200
     },
-    "solver/X": {
+    "solver/m1_rbf/X": {
       "dtype": "<f8",
       "shape": [
         100,
@@ -545,7 +876,7 @@
       "offset": 1148952,
       "nbytes": 3200
     },
-    "solver/y": {
+    "solver/m1_rbf/y": {
       "dtype": "<f8",
       "shape": [
         100
@@ -554,7 +885,7 @@
       "offset": 1152152,
       "nbytes": 800
     },
-    "solver/m1_rbf/Omega": {
+    "solver/m1_rbf/Omega_raw": {
       "dtype": "<f8",
       "shape": [
         100,
@@ -564,13 +895,23 @@
       "offset": 1152952,
       "nbytes": 80000
     },
+    "solver/m1_rbf/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1232952,
+      "nbytes": 80000
+    },
     "solver/m1_rbf/alpha": {
       "dtype": "<f8",
       "shape": [
         100
       ],
       "order": "F",
-      "offset": 1232952,
+      "offset": 1312952,
       "nbytes": 800
     },
     "solver/m1_rbf/alpha_star": {
@@ -579,7 +920,7 @@
         100
       ],
       "order": "F",
-      "offset": 1233752,
+      "offset": 1313752,
       "nbytes": 800
     },
     "solver/m1_rbf/b": {
@@ -588,7 +929,7 @@
         1
       ],
       "order": "F",
-      "offset": 1234552,
+      "offset": 1314552,
       "nbytes": 8
     },
     "solver/m1_rbf/rates": {
@@ -597,8 +938,37 @@
         3
       ],
       "order": "F",
-      "offset": 1234560,
+      "offset": 1314560,
       "nbytes": 24
+    },
+    "solver/m1_poly3/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 1314584,
+      "nbytes": 3200
+    },
+    "solver/m1_poly3/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 1317784,
+      "nbytes": 800
+    },
+    "solver/m1_poly3/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1318584,
+      "nbytes": 80000
     },
     "solver/m1_poly3/Omega": {
       "dtype": "<f8",
@@ -607,7 +977,7 @@
         100
       ],
       "order": "F",
-      "offset": 1234584,
+      "offset": 1398584,
       "nbytes": 80000
     },
     "solver/m1_poly3/alpha": {
@@ -616,7 +986,7 @@
         100
       ],
       "order": "F",
-      "offset": 1314584,
+      "offset": 1478584,
       "nbytes": 800
     },
     "solver/m1_poly3/alpha_star": {
@@ -625,7 +995,7 @@
         100
       ],
       "order": "F",
-      "offset": 1315384,
+      "offset": 1479384,
       "nbytes": 800
     },
     "solver/m1_poly3/b": {
@@ -634,7 +1004,7 @@
         1
       ],
       "order": "F",
-      "offset": 1316184,
+      "offset": 1480184,
       "nbytes": 8
     },
     "solver/m1_poly3/rates": {
@@ -643,8 +1013,37 @@
         3
       ],
       "order": "F",
-      "offset": 1316192,
+      "offset": 1480192,
       "nbytes": 24
+    },
+    "solver/m2_even_rbf/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 1480216,
+      "nbytes": 3200
+    },
+    "solver/m2_even_rbf/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 1483416,
+      "nbytes": 800
+    },
+    "solver/m2_even_rbf/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1484216,
+      "nbytes": 80000
     },
     "solver/m2_even_rbf/Omega": {
       "dtype": "<f8",
@@ -653,7 +1052,7 @@
         100
       ],
       "order": "F",
-      "offset": 1316216,
+      "offset": 1564216,
       "nbytes": 80000
     },
     "solver/m2_even_rbf/alpha": {
@@ -662,7 +1061,7 @@
         100
       ],
       "order": "F",
-      "offset": 1396216,
+      "offset": 1644216,
       "nbytes": 800
     },
     "solver/m2_even_rbf/alpha_star": {
@@ -671,7 +1070,7 @@
         100
       ],
       "order": "F",
-      "offset": 1397016,
+      "offset": 1645016,
       "nbytes": 800
     },
     "solver/m2_even_rbf/b": {
@@ -680,7 +1079,7 @@
         1
       ],
       "order": "F",
-      "offset": 1397816,
+      "offset": 1645816,
       "nbytes": 8
     },
     "solver/m2_even_rbf/rates": {
@@ -689,8 +1088,46 @@
         3
       ],
       "order": "F",
-      "offset": 1397824,
+      "offset": 1645824,
       "nbytes": 24
+    },
+    "solver/m2_even_rbf/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 1645848,
+      "nbytes": 8
+    },
+    "solver/m2_odd_rbf/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 1645856,
+      "nbytes": 3200
+    },
+    "solver/m2_odd_rbf/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 1649056,
+      "nbytes": 800
+    },
+    "solver/m2_odd_rbf/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1649856,
+      "nbytes": 80000
     },
     "solver/m2_odd_rbf/Omega": {
       "dtype": "<f8",
@@ -699,7 +1136,7 @@
         100
       ],
       "order": "F",
-      "offset": 1397848,
+      "offset": 1729856,
       "nbytes": 80000
     },
     "solver/m2_odd_rbf/alpha": {
@@ -708,7 +1145,7 @@
         100
       ],
       "order": "F",
-      "offset": 1477848,
+      "offset": 1809856,
       "nbytes": 800
     },
     "solver/m2_odd_rbf/alpha_star": {
@@ -717,7 +1154,7 @@
         100
       ],
       "order": "F",
-      "offset": 1478648,
+      "offset": 1810656,
       "nbytes": 800
     },
     "solver/m2_odd_rbf/b": {
@@ -726,7 +1163,7 @@
         1
       ],
       "order": "F",
-      "offset": 1479448,
+      "offset": 1811456,
       "nbytes": 8
     },
     "solver/m2_odd_rbf/rates": {
@@ -735,8 +1172,46 @@
         3
       ],
       "order": "F",
-      "offset": 1479456,
+      "offset": 1811464,
       "nbytes": 24
+    },
+    "solver/m2_odd_rbf/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 1811488,
+      "nbytes": 8
+    },
+    "solver/m2_even_poly2/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 1811496,
+      "nbytes": 3200
+    },
+    "solver/m2_even_poly2/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 1814696,
+      "nbytes": 800
+    },
+    "solver/m2_even_poly2/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1815496,
+      "nbytes": 80000
     },
     "solver/m2_even_poly2/Omega": {
       "dtype": "<f8",
@@ -745,7 +1220,7 @@
         100
       ],
       "order": "F",
-      "offset": 1479480,
+      "offset": 1895496,
       "nbytes": 80000
     },
     "solver/m2_even_poly2/alpha": {
@@ -754,7 +1229,7 @@
         100
       ],
       "order": "F",
-      "offset": 1559480,
+      "offset": 1975496,
       "nbytes": 800
     },
     "solver/m2_even_poly2/alpha_star": {
@@ -763,7 +1238,7 @@
         100
       ],
       "order": "F",
-      "offset": 1560280,
+      "offset": 1976296,
       "nbytes": 800
     },
     "solver/m2_even_poly2/b": {
@@ -772,7 +1247,7 @@
         1
       ],
       "order": "F",
-      "offset": 1561080,
+      "offset": 1977096,
       "nbytes": 8
     },
     "solver/m2_even_poly2/rates": {
@@ -781,8 +1256,46 @@
         3
       ],
       "order": "F",
-      "offset": 1561088,
+      "offset": 1977104,
       "nbytes": 24
+    },
+    "solver/m2_even_poly2/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 1977128,
+      "nbytes": 8
+    },
+    "solver/m1_rbf_nok4/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 1977136,
+      "nbytes": 3200
+    },
+    "solver/m1_rbf_nok4/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 1980336,
+      "nbytes": 800
+    },
+    "solver/m1_rbf_nok4/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 1981136,
+      "nbytes": 80000
     },
     "solver/m1_rbf_nok4/Omega": {
       "dtype": "<f8",
@@ -791,7 +1304,7 @@
         100
       ],
       "order": "F",
-      "offset": 1561112,
+      "offset": 2061136,
       "nbytes": 80000
     },
     "solver/m1_rbf_nok4/alpha": {
@@ -800,7 +1313,7 @@
         100
       ],
       "order": "F",
-      "offset": 1641112,
+      "offset": 2141136,
       "nbytes": 800
     },
     "solver/m1_rbf_nok4/alpha_star": {
@@ -809,7 +1322,7 @@
         100
       ],
       "order": "F",
-      "offset": 1641912,
+      "offset": 2141936,
       "nbytes": 800
     },
     "solver/m1_rbf_nok4/b": {
@@ -818,7 +1331,7 @@
         1
       ],
       "order": "F",
-      "offset": 1642712,
+      "offset": 2142736,
       "nbytes": 8
     },
     "solver/m1_rbf_nok4/rates": {
@@ -827,8 +1340,37 @@
         3
       ],
       "order": "F",
-      "offset": 1642720,
+      "offset": 2142744,
       "nbytes": 24
+    },
+    "solver/m1_rbf_trace/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 2142768,
+      "nbytes": 3200
+    },
+    "solver/m1_rbf_trace/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 2145968,
+      "nbytes": 800
+    },
+    "solver/m1_rbf_trace/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 2146768,
+      "nbytes": 80000
     },
     "solver/m1_rbf_trace/Omega": {
       "dtype": "<f8",
@@ -837,7 +1379,7 @@
         100
       ],
       "order": "F",
-      "offset": 1642744,
+      "offset": 2226768,
       "nbytes": 80000
     },
     "solver/m1_rbf_trace/alpha": {
@@ -846,7 +1388,7 @@
         100
       ],
       "order": "F",
-      "offset": 1722744,
+      "offset": 2306768,
       "nbytes": 800
     },
     "solver/m1_rbf_trace/alpha_star": {
@@ -855,7 +1397,7 @@
         100
       ],
       "order": "F",
-      "offset": 1723544,
+      "offset": 2307568,
       "nbytes": 800
     },
     "solver/m1_rbf_trace/b": {
@@ -864,7 +1406,7 @@
         1
       ],
       "order": "F",
-      "offset": 1724344,
+      "offset": 2308368,
       "nbytes": 8
     },
     "solver/m1_rbf_trace/delta_history": {
@@ -873,7 +1415,7 @@
         83
       ],
       "order": "F",
-      "offset": 1724352,
+      "offset": 2308376,
       "nbytes": 664
     },
     "solver/m1_rbf_trace/active_history": {
@@ -882,7 +1424,7 @@
         83
       ],
       "order": "F",
-      "offset": 1725016,
+      "offset": 2309040,
       "nbytes": 332
     },
     "solver/m1_rbf_trace/rates": {
@@ -891,8 +1433,37 @@
         3
       ],
       "order": "F",
-      "offset": 1725348,
+      "offset": 2309372,
       "nbytes": 24
+    },
+    "solver/m1_rbf_cap/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 2309396,
+      "nbytes": 3200
+    },
+    "solver/m1_rbf_cap/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 2312596,
+      "nbytes": 800
+    },
+    "solver/m1_rbf_cap/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 2313396,
+      "nbytes": 80000
     },
     "solver/m1_rbf_cap/Omega": {
       "dtype": "<f8",
@@ -901,7 +1472,7 @@
         100
       ],
       "order": "F",
-      "offset": 1725372,
+      "offset": 2393396,
       "nbytes": 80000
     },
     "solver/m1_rbf_cap/alpha": {
@@ -910,7 +1481,7 @@
         100
       ],
       "order": "F",
-      "offset": 1805372,
+      "offset": 2473396,
       "nbytes": 800
     },
     "solver/m1_rbf_cap/alpha_star": {
@@ -919,7 +1490,7 @@
         100
       ],
       "order": "F",
-      "offset": 1806172,
+      "offset": 2474196,
       "nbytes": 800
     },
     "solver/m1_rbf_cap/b": {
@@ -928,7 +1499,7 @@
         1
       ],
       "order": "F",
-      "offset": 1806972,
+      "offset": 2474996,
       "nbytes": 8
     },
     "solver/m1_rbf_cap/rates": {
@@ -937,8 +1508,37 @@
         3
       ],
       "order": "F",
-      "offset": 1806980,
+      "offset": 2475004,
       "nbytes": 24
+    },
+    "solver/m1_rbf_warm/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 2475028,
+      "nbytes": 3200
+    },
+    "solver/m1_rbf_warm/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 2478228,
+      "nbytes": 800
+    },
+    "solver/m1_rbf_warm/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 2479028,
+      "nbytes": 80000
     },
     "solver/m1_rbf_warm/Omega": {
       "dtype": "<f8",
@@ -947,7 +1547,7 @@
         100
       ],
       "order": "F",
-      "offset": 1807004,
+      "offset": 2559028,
       "nbytes": 80000
     },
     "solver/m1_rbf_warm/alpha": {
@@ -956,7 +1556,7 @@
         100
       ],
       "order": "F",
-      "offset": 1887004,
+      "offset": 2639028,
       "nbytes": 800
     },
     "solver/m1_rbf_warm/alpha_star": {
@@ -965,7 +1565,7 @@
         100
       ],
       "order": "F",
-      "offset": 1887804,
+      "offset": 2639828,
       "nbytes": 800
     },
     "solver/m1_rbf_warm/b": {
@@ -974,7 +1574,7 @@
         1
       ],
       "order": "F",
-      "offset": 1888604,
+      "offset": 2640628,
       "nbytes": 8
     },
     "solver/m1_rbf_warm/alpha_init": {
@@ -983,7 +1583,7 @@
         100
       ],
       "order": "F",
-      "offset": 1888612,
+      "offset": 2640636,
       "nbytes": 800
     },
     "solver/m1_rbf_warm/alpha_star_init": {
@@ -992,7 +1592,7 @@
         100
       ],
       "order": "F",
-      "offset": 1889412,
+      "offset": 2641436,
       "nbytes": 800
     },
     "solver/m1_rbf_warm/rates": {
@@ -1001,7 +1601,643 @@
         3
       ],
       "order": "F",
-      "offset": 1890212,
+      "offset": 2642236,
+      "nbytes": 24
+    },
+    "solver/m1_rbf_lognorm/X": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        4
+      ],
+      "order": "F",
+      "offset": 2642260,
+      "nbytes": 4800
+    },
+    "solver/m1_rbf_lognorm/y": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 2647060,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 2648260,
+      "nbytes": 180000
+    },
+    "solver/m1_rbf_lognorm/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 2828260,
+      "nbytes": 180000
+    },
+    "solver/m1_rbf_lognorm/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 3008260,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 3009460,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3010660,
+      "nbytes": 8
+    },
+    "solver/m1_rbf_lognorm/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3010668,
+      "nbytes": 24
+    },
+    "solver/m1_rbf_extreme/X": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        3
+      ],
+      "order": "F",
+      "offset": 3010692,
+      "nbytes": 1920
+    },
+    "solver/m1_rbf_extreme/y": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3012612,
+      "nbytes": 640
+    },
+    "solver/m1_rbf_extreme/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        80
+      ],
+      "order": "F",
+      "offset": 3013252,
+      "nbytes": 51200
+    },
+    "solver/m1_rbf_extreme/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        80
+      ],
+      "order": "F",
+      "offset": 3064452,
+      "nbytes": 51200
+    },
+    "solver/m1_rbf_extreme/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3115652,
+      "nbytes": 640
+    },
+    "solver/m1_rbf_extreme/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3116292,
+      "nbytes": 640
+    },
+    "solver/m1_rbf_extreme/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3116932,
+      "nbytes": 8
+    },
+    "solver/m1_rbf_extreme/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3116940,
+      "nbytes": 24
+    },
+    "solver/m2_even_rbf_lognorm/X": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        4
+      ],
+      "order": "F",
+      "offset": 3116964,
+      "nbytes": 4800
+    },
+    "solver/m2_even_rbf_lognorm/y": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 3121764,
+      "nbytes": 1200
+    },
+    "solver/m2_even_rbf_lognorm/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 3122964,
+      "nbytes": 180000
+    },
+    "solver/m2_even_rbf_lognorm/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 3302964,
+      "nbytes": 180000
+    },
+    "solver/m2_even_rbf_lognorm/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 3482964,
+      "nbytes": 1200
+    },
+    "solver/m2_even_rbf_lognorm/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 3484164,
+      "nbytes": 1200
+    },
+    "solver/m2_even_rbf_lognorm/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3485364,
+      "nbytes": 8
+    },
+    "solver/m2_even_rbf_lognorm/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3485372,
+      "nbytes": 24
+    },
+    "solver/m2_even_rbf_lognorm/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3485396,
+      "nbytes": 8
+    },
+    "solver/m2_odd_rbf_extreme/X": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        3
+      ],
+      "order": "F",
+      "offset": 3485404,
+      "nbytes": 1920
+    },
+    "solver/m2_odd_rbf_extreme/y": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3487324,
+      "nbytes": 640
+    },
+    "solver/m2_odd_rbf_extreme/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        80
+      ],
+      "order": "F",
+      "offset": 3487964,
+      "nbytes": 51200
+    },
+    "solver/m2_odd_rbf_extreme/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        80,
+        80
+      ],
+      "order": "F",
+      "offset": 3539164,
+      "nbytes": 51200
+    },
+    "solver/m2_odd_rbf_extreme/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3590364,
+      "nbytes": 640
+    },
+    "solver/m2_odd_rbf_extreme/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        80
+      ],
+      "order": "F",
+      "offset": 3591004,
+      "nbytes": 640
+    },
+    "solver/m2_odd_rbf_extreme/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3591644,
+      "nbytes": 8
+    },
+    "solver/m2_odd_rbf_extreme/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3591652,
+      "nbytes": 24
+    },
+    "solver/m2_odd_rbf_extreme/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3591676,
+      "nbytes": 8
+    },
+    "solver/m2_odd_poly2neg/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 3591684,
+      "nbytes": 3200
+    },
+    "solver/m2_odd_poly2neg/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3594884,
+      "nbytes": 800
+    },
+    "solver/m2_odd_poly2neg/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 3595684,
+      "nbytes": 80000
+    },
+    "solver/m2_odd_poly2neg/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 3675684,
+      "nbytes": 80000
+    },
+    "solver/m2_odd_poly2neg/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3755684,
+      "nbytes": 800
+    },
+    "solver/m2_odd_poly2neg/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3756484,
+      "nbytes": 800
+    },
+    "solver/m2_odd_poly2neg/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3757284,
+      "nbytes": 8
+    },
+    "solver/m2_odd_poly2neg/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3757292,
+      "nbytes": 24
+    },
+    "solver/m2_odd_poly2neg/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3757316,
+      "nbytes": 8
+    },
+    "solver/m1_linear_cap/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 3757324,
+      "nbytes": 3200
+    },
+    "solver/m1_linear_cap/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3760524,
+      "nbytes": 800
+    },
+    "solver/m1_linear_cap/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 3761324,
+      "nbytes": 80000
+    },
+    "solver/m1_linear_cap/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 3841324,
+      "nbytes": 80000
+    },
+    "solver/m1_linear_cap/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3921324,
+      "nbytes": 800
+    },
+    "solver/m1_linear_cap/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3922124,
+      "nbytes": 800
+    },
+    "solver/m1_linear_cap/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 3922924,
+      "nbytes": 8
+    },
+    "solver/m1_linear_cap/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 3922932,
+      "nbytes": 24
+    },
+    "solver/m2_even_poly4_cap/X": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        4
+      ],
+      "order": "F",
+      "offset": 3922956,
+      "nbytes": 3200
+    },
+    "solver/m2_even_poly4_cap/y": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 3926156,
+      "nbytes": 800
+    },
+    "solver/m2_even_poly4_cap/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 3926956,
+      "nbytes": 80000
+    },
+    "solver/m2_even_poly4_cap/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        100,
+        100
+      ],
+      "order": "F",
+      "offset": 4006956,
+      "nbytes": 80000
+    },
+    "solver/m2_even_poly4_cap/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 4086956,
+      "nbytes": 800
+    },
+    "solver/m2_even_poly4_cap/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        100
+      ],
+      "order": "F",
+      "offset": 4087756,
+      "nbytes": 800
+    },
+    "solver/m2_even_poly4_cap/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 4088556,
+      "nbytes": 8
+    },
+    "solver/m2_even_poly4_cap/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 4088564,
+      "nbytes": 24
+    },
+    "solver/m2_even_poly4_cap/mu": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 4088588,
+      "nbytes": 8
+    },
+    "solver/m1_rbf_lognorm_cap/X": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        4
+      ],
+      "order": "F",
+      "offset": 4088596,
+      "nbytes": 4800
+    },
+    "solver/m1_rbf_lognorm_cap/y": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 4093396,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm_cap/Omega_raw": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 4094596,
+      "nbytes": 180000
+    },
+    "solver/m1_rbf_lognorm_cap/Omega": {
+      "dtype": "<f8",
+      "shape": [
+        150,
+        150
+      ],
+      "order": "F",
+      "offset": 4274596,
+      "nbytes": 180000
+    },
+    "solver/m1_rbf_lognorm_cap/alpha": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 4454596,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm_cap/alpha_star": {
+      "dtype": "<f8",
+      "shape": [
+        150
+      ],
+      "order": "F",
+      "offset": 4455796,
+      "nbytes": 1200
+    },
+    "solver/m1_rbf_lognorm_cap/b": {
+      "dtype": "<f8",
+      "shape": [
+        1
+      ],
+      "order": "F",
+      "offset": 4456996,
+      "nbytes": 8
+    },
+    "solver/m1_rbf_lognorm_cap/rates": {
+      "dtype": "<f8",
+      "shape": [
+        3
+      ],
+      "order": "F",
+      "offset": 4457004,
       "nbytes": 24
     }
   }
