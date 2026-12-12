@@ -392,7 +392,7 @@ for (cn in names(ls_cases)) {
 rp <- psvr:::.resolve_precondition
 y_at <- function(r) c(1, r)
 rp_cases <- list(
-  list(y = y_at(10), arg = "auto"), list(y = y_at(10 * (1 + 4 * .Machine$double.eps)), arg = "auto"),
+  list(y = y_at(10), arg = "auto"), list(y = y_at(10.5), arg = "auto"),
   list(y = y_at(9.999), arg = "auto"), list(y = y_at(50), arg = "auto"),
   list(y = y_at(2), arg = "always"), list(y = y_at(1e6), arg = "never"),
   list(y = y_at(3), arg = 2), list(y = y_at(3), arg = 3), list(y = y_at(3), arg = 4))

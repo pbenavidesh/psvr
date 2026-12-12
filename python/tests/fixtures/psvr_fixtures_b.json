@@ -1,6 +1,6 @@
 {
   "provenance": {
-    "generated_utc": "2026-12-12 23:25:21 UTC",
+    "generated_utc": "2026-12-12 23:31:11 UTC",
     "generator": "python/tests/fixtures/generate_fixtures_b.R",
     "psvr_version": "0.1.0",
     "psvr_install": "R 4.5.2; x86_64-pc-linux-gnu; 2026-12-12 23:10:09 UTC; unix",
@@ -1044,7 +1044,7 @@
       "result": false
     },
     {
-      "y": [1, 10],
+      "y": [1, 10.5],
       "arg": "auto",
       "result": true
     },

@@ -53,6 +53,11 @@ class Fixtures:
         return np.array(out, order="F")
 
 
+def fixture_keys(stem: str, section: str) -> list:
+    """Case names of a fixture section, readable at collection time (for parametrize)."""
+    return sorted(json.loads((FIXTURE_DIR / f"{stem}.json").read_text())[section])
+
+
 @pytest.fixture(scope="session")
 def fx() -> Fixtures:
     return Fixtures()
