@@ -21,54 +21,32 @@ for Python 0.1.0 is full parity with the R model surface, including
   `1e-9 * (1 + sum(alpha + alpha_star))`); it does not repair anything. **The
   core itself checks none of this** (see `core_smo_types.h`), so the binding is
   deliberately stricter than the R path: a Phase-2 projection must land inside
-  that tolerance, and starts projected by `psvr_cv()` have not been run
-  through it yet (only the one `m1_rbf_warm` fixture has).
+  that tolerance. (Checked since: all 30 R-projected starts, including the ones `psvr_cv()` produces,
+  pass it; see "Decision for Pablo" for how its relative tolerance differs from R's absolute one.)
 - **Outputs are fresh arrays.** `alpha`/`alpha_star` are length-N float64 in
   *training-row order*; kernel outputs are F-ordered.
 - **GIL is released** around the kernels and `smo_fit`. Inputs are not
   snapshotted: mutating an argument from another thread mid-call is a race.
 
-## Where Omega is prepared: not here
+## Where Omega is prepared: the functional layer (Part B, done)
 
-`smo_fit` takes an Omega that is already final. Phase 1 deliberately ports none
-of the R-side preparation, so Phase 2 must port, in this order, from
-`R/mape_svr.R` and `R/mape_sym_svr.R`:
+`smo_fit` still takes an Omega that is already final. The preparation Phase 1 deliberately left to
+Phase 2 is now ported as plain functions (underscore modules, not exported, no estimator):
 
-1. kernel matrix (`kernel_*`), and for the symmetric models
-   `Omega_s = 0.5 * (K(X,X) + a * K(X,-X))` assembled by the caller (the
-   binding does not expose `sym_kernel_matrix`; the Phase-1 tests do it in
-   numpy and match R's `sym_kernel_matrix()` — see `PHASE1_DRIFT.md`);
-2. diagonal jitter: `+1e-6` (Model 1) / `+0.5e-6` (Model 2, after the 0.5);
-3. adaptive spectral shift (Algorithm 2, `.adaptive_spectral_shift`) for
-   Model 2;
-4. warm-start projection (Algorithm 1, `.warm_start_init`) — `alpha_init` /
-   `alpha_star_init` must arrive **already projected**; an infeasible start is
-   rejected, not repaired.
+| step | R source | Python | status vs R |
+|---|---|---|---|
+| kernel / symmetrised kernel | `kernel.R` | `_kernels.kernel_matrix`, `sym_kernel_matrix` | within the Part A bound; symmetrisation formula bit-identical on R's blocks |
+| jitter (m1 1e-6, m2 **0.5e-6**, m3 1e-6, m4 **1e-6**) | `mape_svr.R:55`, `mape_sym_svr.R:68`, `rmspe_lssvr.R:26`, `rmspe_sym_lssvr.R:33` | `_kernels.JITTER`, `prepare_omega_m1/m2` | byte-identical from R's raw kernel |
+| Algorithm 2 | `kernel-spectral.R` | `_spectral.adaptive_spectral_shift` | bit-identical, 21/21 |
+| Algorithm 1 | `warm_start.R:15-84` | `_warm_start.warm_start_init`, `project` | bit-identical, 30/30 |
+| Models 3/4 system + solve | `rmspe_lssvr.R`, `rmspe_sym_lssvr.R`, `utils-precondition.R` | `_lssvr` | system byte-identical; solve not bitwise (scipy's LAPACK), see `PHASE1_DRIFT.md` section 6 |
 
-What the fixtures let Phase 2 verify, and what they do not:
-
-- **Exactly (byte for byte):** steps 2 and 3, *starting from R's own kernel*.
-  Each solver case stores `Omega_raw` (R's kernel or `Omega_s`, before jitter
-  and shift), the jitter, and the spectral-shift outcome, and
-  `test_preparation_recipe_from_raw_kernel` shows `Omega == Omega_raw + jitter
-  (+ mu)` identically in all 17 cases.
-- **Not byte for byte: step 1.** A Python-built kernel is only ~59% bit-equal
-  to R's at p=7 (it falls with p; `PHASE1_DRIFT.md`), so a Phase-2 Omega cannot
-  match R's prepared Omega byte for byte. Test kernels to the condition-scaled
-  bound, and test steps 2-3 from `Omega_raw` so the two error sources stay
-  separate.
-- **Algorithm 2 (spectral shift) has exactly one firing fixture:**
-  `m2_odd_poly2neg` (odd symmetry, degree-2 poly with `coef0 = -1`, which makes
-  `Omega_s` negative semidefinite; lambda_min_hat = -209.1). The other six
-  symmetric cases took the `no_shift` branch (RBF and even/odd poly with
-  `coef0 >= 0` are PSD), so a port of the no-shift branch has six references
-  and the shift branch has one. R's power iteration uses `%*%` (BLAS), so `mu`
-  should be compared to a tolerance, not bitwise.
-- **Algorithm 1 (projection)** has one fixture (`m1_rbf_warm`, which stores the
-  already-projected vectors R passed to the core) and no pre-projection input
-  is stored. Add one to the fixtures before porting `.warm_start_init`.
-
-Models 3/4 (LS-SVR) do not touch the binding (scipy direct, per the decision).
+New runtime dependency: **scipy >= 1.11.4** (declared; tested at 1.11.4 with Python 3.11 / numpy 1.26.4
+and at 1.18.1 with Python 3.13 / numpy 2.5.5). It is only used for `dgetrf`/`dgetrs`/`dgecon` in `_lssvr`.
+`_rnum.py` reproduces R's arithmetic (sequential long-double `sum`, netlib `dgemv`), and the bit-identity
+of Algorithms 1 and 2 is conditional on it: **R linked to netlib BLAS, x86-64 x87 `long double`** (see its
+docstring). On a platform where `numpy.longdouble` is not x87 the functions still work and are within a few
+ulp, but the bit-identity tests would fail there; that is a platform fact to tier those tests on, not a bug.
 
 ## What changes if `warm_start` becomes an estimator attribute
 
@@ -124,13 +102,15 @@ Check the flag from the build log (every compile line must match):
 
 ## Floors
 
-Declared: **Python >= 3.11, numpy >= 1.26** (build: scikit-build-core >= 0.10,
+Declared: **Python >= 3.11, numpy >= 1.26, scipy >= 1.11.4** (build: scikit-build-core >= 0.10,
 pybind11 >= 2.13, CMake >= 3.18).
 
-- *Tested:* Python 3.13 with numpy 2.5.5 / pybind11 3.1.0 / scikit-build-core
-  1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / pybind11
-  2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env): both build and
-  pass the full suite. Python 3.12, 3.14 and numpy 2.0–2.4 are untested.
+- *Tested:* Python 3.13 with numpy 2.5.5 / scipy 1.18.1 / pybind11 3.1.0 / scikit-build-core
+  1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
+  2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
+  floor versions really are the ones used): both build and pass the full suite
+  (**357 passed, 0 skipped**, x86-64 Linux, gcc 15.2, no `NOT_CRAN` setting applies to this suite).
+  Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
   2026-10, so 3.11), and the oldest numpy that has wheels for every Python in
@@ -141,6 +121,140 @@ pybind11 >= 2.13, CMake >= 3.18).
 - Not covered: 32-bit x86 (x87 evaluation would void the determinism
   contract and the build does not add `-msse2 -mfpmath=sse`), MSVC
   (`/fp:precise` is set but unverified), clang, macOS, Windows, arm64.
+
+## Part C: estimator API options (a proposal; nothing here is implemented)
+
+### What `psvr_cv()` carries, and across what (read from `R/psvr_cv.R`)
+
+A sequential loop over folds, no parallelism. Per fold *i*:
+
+* **kernel**: for an `rset` input it builds `Omega` (or `Omega_s`) **once over the full data** and slices
+  `Omega_full[row_ids_i, row_ids_i]` per fold (O(n^2) copy per fold, the O(N^2 p) kernel work done once).
+  Valid across folds *and* across any `C`/`eps` grid that shares the kernel parameters.
+* **warm start**: for *i* > 1, the previous fold's `alpha`, `alpha_star` (length-N, training-row order)
+  are mapped to the new fold **by row id** (`intersect(row_ids_prev, row_ids_i)`; new rows get 0), then
+  Algorithm 1 projects them onto the *new* box `100 C / y_k`. Valid only inside one `(kernel, C, eps)` setting
+  and only in fold order.
+* it also scores each test fold (mape, rmspe, mse, r2) and returns one row per fold.
+
+| cache | key | shared across folds | shared across a `C`/`eps` grid |
+|---|---|---|---|
+| full-data kernel | kernel parameters | yes | **yes** (the big saving when tuning) |
+| `Omega[train, train]` as a Fortran-ordered copy | fold | no (per-fold O(n^2) copy; the binding rejects the C-order result of `np.ix_`) | n/a |
+| duals (warm start) | `(kernel, C, eps)` and the fold *chain* | **yes, in order** | only along an ordered path, via the projection |
+
+### Option A: the object owns the fold loop (sklearn's `LassoCV` / `LogisticRegressionCV` / `RidgeCV` idiom)
+
+```python
+cv = PSVRCV(kernel="rbf", sigma=[0.5, 1, 2], C=[1, 10, 100], eps=[1, 5], cv=KFold(5), loss="mape")
+cv.fit(X, y)             # loops folds sequentially, warm-starting each from the previous; refits at the best
+cv.best_params_, cv.cv_results_, cv.predict(Xnew)
+```
+
+* **Pros.** Exact parity with `psvr_cv()` (order, kernel reuse, row-id mapping, projection); the only option
+  that can cache *both* the kernel (across folds and grid) and the duals (across the fold chain and along an
+  ordered `C` path, as `LassoCV` does along `alpha`). Single place to enforce `n_jobs` over grid points (each
+  worker owns a whole chain).
+* **Cons.** Re-implements model selection that `GridSearchCV` already does (multi-metric scoring, refit,
+  `cv_results_` schema, pruning); does not compose with `Pipeline`, `RandomizedSearchCV`, Optuna wrappers;
+  two ways to do the same thing; the CV estimator is a second class to maintain for four models x symmetry.
+
+### Option B: a precomputed-kernel estimator + a custom cv / cached kernel (the `SVR(kernel="precomputed")` idiom)
+
+```python
+K = kernel_matrix(spec, X)                                  # once; or from the same kernel params of the whole grid
+GridSearchCV(PSVR(kernel="precomputed", loss="mape"), {"C": [...], "eps": [...]},
+             cv=KFold(5), n_jobs=4).fit(K, y)               # sklearn slices K[train][:, train], K[test][:, train]
+```
+
+The estimator declares the input pairwise (`__sklearn_tags__().input_tags.pairwise = True`; `_pairwise` on older
+sklearn), so sklearn itself slices the square kernel per fold.
+
+* **Pros.** Composes with everything in sklearn; the kernel is computed once by the user and shared across
+  folds and the whole grid (the saving that matters most); trivially parallel; small surface.
+* **Cons.** **No warm start**: sklearn clones the estimator per fold, in any order, possibly in other
+  processes (`n_jobs > 1`), so there is no previous fold to start from. A "cv splitter" cannot fix that: it
+  yields index arrays, not state; a shared mutable cache passed as a parameter is deep-copied by `clone()`
+  unless it defines `__deepcopy__` to return itself, which is a hack that still dies under process workers
+  and out-of-order scheduling. The per-fold slice is a C-order copy, so `fit` pays `np.asfortranarray` (O(n^2))
+  per fold; and symmetric models need `Omega_s` *and* the rectangular `K(x_new, X_train)` /
+  `Ks(x_new, X_train)` at predict time, which the user must supply in the same convention.
+
+### Option C: `Pipeline` with `memory` (joblib cache)
+
+```python
+Pipeline([("kernel", KernelMatrix(sigma=1.0)), ("svr", PSVR(kernel="precomputed"))], memory="cache_dir")
+```
+
+* **Pros.** Pure sklearn; the kernel step is cached across **grid points that vary only `C`/`eps`**
+  (same transformer params, same input).
+* **Cons.** Caches the wrong axis for CV: each fold's training matrix is different, so `fit_transform`
+  never hits across folds; the cached object is the fold's own (n_train x n_train) kernel, not a slice of one
+  full-data kernel, so the O(N^2 p) work is redone per fold. Hashing the input data on every call; no warm
+  start. Strictly dominated by Option B for the kernel and gives nothing for the duals.
+
+### Option D: `warm_start` as an estimator attribute (the `SGDRegressor` / `MLPRegressor` idiom)
+
+```python
+est = PSVR(C=1.0, warm_start=True, kernel="precomputed")
+for C in [1, 3, 10, 30]:                 # a regularisation path on a FIXED training set
+    est.set_params(C=C).fit(K, y)       # starts from the previous dual_coef_, projected onto the new box
+```
+
+* **Pros.** Familiar; exactly right for a `C`/`eps` path on one training set, where the projection exists to
+  handle the changed box; tiny API.
+* **Cons.** **Dies under `clone()`**: `GridSearchCV` / `cross_val_*` clone per fit, discarding fitted
+  attributes, and separate processes share nothing. And it cannot do the *fold* warm start even in a
+  hand-written loop: consecutive folds have different training *rows*, `fit` sees only an array with no row
+  identity, so the id mapping that `psvr_cv()` does has nowhere to live without a `sample_ids` argument that
+  sklearn's search tools will not forward.
+
+### Recommendation
+
+**A, implemented first as a function, not a class**, plus **B's precomputed-kernel mode on the base estimator**,
+plus **D's `warm_start` only for explicit paths**:
+
+1. `PSVR` (the estimator) supports `kernel="precomputed"` and cold-start `fit`; `GridSearchCV` works with it
+   and shares the kernel (Option B), covering the common case where the kernel cost dominates.
+2. `psvr_cv(est_or_params, X, y, cv=KFold(5), ...)` is a plain function that owns the fold loop, takes any
+   sklearn splitter, builds the full kernel once, chains duals by sample id, and returns a `cross_validate`-shaped
+   dict. This is the R function ported, with R's name, and is the **only** place the cross-fold warm start can
+   live under sklearn's clone-per-fit contract. Wrapping it in a `PSVRCV` class later (Option A proper) is
+   then mechanical, and costs nothing now.
+3. `warm_start=True` on the estimator, for `C`/`eps` paths on a fixed set, only if a user asks for it.
+
+**Why not C:** it caches the one thing that does not repeat. **Why not D alone:** it cannot deliver the
+feature the target names. **Why not B alone:** it silently drops `psvr_cv()`'s warm start, which the 0.1.0
+parity target includes. What I have *not* measured: how much the warm start buys in Python on real folds
+(R's own note says block-k=4 dominates it, `psvr_cv.R:103-108`); if it is small, B alone may be the
+better 0.1.0 and the function can wait.
+
+## Decision for Pablo: the validation asymmetry (do not inherit it silently)
+
+The core validates nothing, so the Phase-1 binding validates what it can, and the Python acceptance domain
+is already **narrower** than R's:
+
+| input | R (`.fit_*`) | Python (binding / port) |
+|---|---|---|
+| `y <= 0` | `stop()` (`.validate_y_positive`) | `ValueError`, same rule |
+| `y = NaN` | `all(y > 0)` is `NA`, so `if (!NA)` raises "missing value where TRUE/FALSE needed" (accidental) | rejected explicitly (finite check) |
+| `y = Inf` | **accepted**: `100 C / Inf = 0`, so that sample's box is `[0, 0]`; Models 3/4 get `Inf/Inf` | rejected |
+| `X` with NaN/Inf | not checked by the fitters (a NaN kernel reaches the solver) | rejected |
+| non-float64 / non-F-contiguous arrays | `as.matrix` / `as.numeric` coerce silently | the **binding** rejects (no cast); the estimator will cast once at its boundary |
+| warm-start feasibility | R **projects first**, then checks with an ABSOLUTE tolerance `1e-9 max C_k` | the binding **rejects** an unprojected start, with a RELATIVE tolerance `1e-9 (1 + sum(alpha + alpha*))`; the port's `warm_start_init` keeps R's absolute check |
+| `C`, `eps`, `gamma` ranges | checked | checked, plus `tol`, `n_freeze`, `n_check`, `max_iter` |
+
+The two warm-start acceptance tests are **different predicates** (absolute vs relative): both accept
+everything R's projection produces (30/30 starts, `test_r_projected_starts_pass_the_binding_feasibility_check`),
+but a start between them is accepted by one and not the other.
+
+Options: **(1)** make R match (add finiteness checks to the fitters; a CRAN-visible behaviour change, though
+only where R currently computes garbage or errors cryptically); **(2)** keep Python stricter and document it
+as intentional ("Python raises where R would silently produce NaN or an Inf-box fit"); **(3)** loosen Python to
+R's behaviour (the core has no defence against NaN/Inf: it would loop or return NaN). I recommend **(2) now**
+and filing **(1) for `y` and `X` finiteness only** as an R-side follow-up; **(3) is not safe**. The decision
+is yours; until it is made the estimator must not paper over the difference by adding checks that R lacks or
+removing ones the core needs.
 
 ## Packaging: the sdist decision (A5; recorded, NOT implemented)
 
@@ -191,5 +305,4 @@ but the rule's wording ("do not copy") needs the exception recorded here.
 **Revisit if** the R package's file layout changes, or if the core is ever published as its own
 package (then both languages depend on it and the question disappears).
 
-**What the Phase-1 sdist test covers today:** `tests/test_layout.py` checks the source-tree layout
-only; nothing tests an sdist (there is none).
+**What tests an sdist today:** nothing (there is none).

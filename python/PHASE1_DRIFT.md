@@ -342,3 +342,134 @@ the old columns.
    non-FMA targets; the real guarantee had to be the CMake flag, verified from
    the build log.
 8. Nothing in the core needed modification, and nothing was copied.
+
+## 5. Part B (functional layer): drift per component
+
+Subject: `psvr/_kernels.py`, `_spectral.py`, `_warm_start.py`, `_lssvr.py`, `_rnum.py` (functions, no
+classes; not exported from `psvr`). Reference: R psvr 0.1.0 at git `80957b5`, reference BLAS/LAPACK 3.12.
+Fixtures `tests/fixtures/psvr_fixtures_b.*` (generator `generate_fixtures_b.R`, guarded against a stale R
+library: the default library here holds psvr 0.0.2.9009, which predates the exact projection and would have
+encoded the shift-then-clip algorithm). Regenerating the fixtures reproduces the `.bin` byte for byte.
+
+| component | against R | evidence |
+|---|---|---|
+| kernel matrix (Part A) | within the derived bound; **not** bitwise | 0 violations / 5,040 rows / 1.26e9 entries |
+| symmetrisation `0.5 (K + a K*)` | **bit-identical on R's own K blocks** (840/840 cells); within the composed bound from the binding's K | section 2c |
+| jitter + preparation recipe (m1, m2) | **byte-identical** from R's raw kernel (17/17 Phase-1 cases, incl. the shift case) | `test_pipeline_from_x_vs_r` (asserts `prepare(raw_R) == Omega_R` byte for byte in all 17), `test_prepare_omega_from_r_raw_is_byte_exact` |
+| Algorithm 2, spectral shift | **bit-identical**: `mu`, `lambda_min_hat`, `lambda_max_hat`, branch, iteration counts, 21/21 cases (7 shifted, 14 `no_shift`; both early-return branches; `T_pi` and `delta_stab` overridden) | `test_spectral_shift_bit_identical_to_r` |
+| Algorithm 1, projection | **bit-identical**: `alpha`, `alpha*`, `lambda` (bisection and polished), branch, iteration count, polish outcome, 30/30 cases; and it reproduces the projected vectors Phase 1 stored for `m1_rbf_warm` from the pre-projection vectors | `test_projection_*` |
+| assembly of the bordered LS-SVR system (m3, m4) | **byte-identical** `A`, `rhs`, 14/14 cases (both preconditioning branches) | `test_assembly_is_byte_exact_from_r_raw` |
+| LU solve (m3, m4) | **not bitwise** with scipy; bitwise with netlib LAPACK; see section 6 | |
+| SMO solution from a drifted Omega | **not bounded**; chaotic for extreme `y`; see below | `test_pipeline_from_x.py` |
+
+### Does the spectral shift or the projection introduce divergence?  No.
+
+Both are bit-identical to R *when they are given the same bits* and deterministic; they add nothing. That
+holds only because the port reproduces R's arithmetic, not just its algorithm:
+
+* R's `sum()` is a **sequential long-double** sum; numpy's `sum` is pairwise. Swapping them in the
+  projection makes **14 of 30 cases** differ from R, by up to 256 ulp (`test_projection_ablation_numpy_sum_is_not_bit_equal`).
+* R's `Omega_s %*% v` is netlib `dgemv('N')`, a column-wise axpy; numpy's `@` uses its own OpenBLAS.
+  The spectral port needs `matvec_ref`; with plain numpy ops (7 cases tested) the estimates differ from
+  R's by 0-5.5e-16 of the spectral scale (`lambda_min_hat`/`lambda_max_hat`/`mu`; no branch flips) and
+  none of the 7 is bit-equal.
+* `crossprod(v, w)` for two vectors is a sequential double dot (netlib `dgemv('T')`); confirmed by the
+  bit-identity on 21 matrices, not by reading `array.c`.
+
+**Scope of that identity: R linked against netlib BLAS, and an x87 `long double`** (numpy's `longdouble`
+has a 64-bit significand only on x86-64 Linux/macOS-x86; elsewhere `rsum` falls back to float64 and parity
+with an x87 R is lost). With OpenBLAS/MKL in R, the matvec and thus `mu` need a tolerance, not bits.
+
+**Drift propagation through the spectral shift.** Fed the *binding's* kernel (input drift up to 3e-14 of
+max|K|, the unstandardised-features case), the estimates move by <= 3.1e-16 of the spectral scale, and
+`mu` by <= 3.1e-16: the Rayleigh quotients of a fixed number of power steps are smooth in the matrix, so
+input drift passes through, it is not amplified. No branch flipped. What is **not** tested is a matrix
+whose `lambda_min_hat` sits within the drift of `-delta_stab`: that decision would flip and change the
+problem solved (mu = 0 vs mu ~ 1e-8). I could not construct one deliberately (the 5-step estimate is not
+the eigenvalue), so that risk is unexercised, not absent.
+
+### Where Part B did produce a finding: the solver, not the ports
+
+With the preparation stages bit-exact, the only remaining divergence in Models 1-2 from `X` is the kernel
+drift, and on two of 17 cases it is amplified by SMO (`tests/test_pipeline_from_x.py`):
+
+| case | `y` ratio | iterations R / py | max abs(d alpha) / C_max | dual objective rel. diff | max abs(f_R - f_py)/y |
+|---|---|---|---|---|---|
+| m1_rbf_extreme | 4.9e3 | 16,583 / 16,619 | 4.9e-6 | 8.3e-8 | **0.055** |
+| m2_odd_rbf_extreme | 4.9e3 | 26,280 / 26,700 | 6.2e-5 | 3.1e-7 | **0.019** |
+| the other 15 | <= 84 | equal | <= 4.2e-10 | <= 8.7e-13 | <= 3.6e-10 |
+
+It is **not** the kernel drift in particular: with R's own Omega bytes and ONE symmetric pair of entries
+moved by ONE ulp (30 random positions), the extreme-`y` problems change trajectory in 25/30 and 27/30
+trials (iteration count differs by up to 323 and 4,591) while the benign-`y` problems change in 0/30
+(`test_solver_sensitivity_to_one_ulp_in_one_entry`). Interpretation: with a box `100 C / y_k` spanning four
+orders of magnitude, a rounding-level change reorders a tie among KKT violators and the iterates take a
+different, equally tolerance-satisfying path (tol = 1e-3). The two solutions are *both* "converged"
+and differ in fitted value by up to 5.5% of `y` at the worst sample.
+
+**Consequence for Phase 2 gates.** Bitwise `alpha` parity is attainable only from identical Omega bytes
+(already demonstrated, 17/17, Phase 1). From a Python-built Omega it is not attainable for this problem
+class by any implementation, so parity there must be stated on solution quality (dual objective, KKT
+violation, fitted values), not on `alpha`. I did not invent a threshold for it: the suite reports the
+quantities and asserts only the structural outcome (`converged`).
+
+## 6. LAPACK for Models 3 and 4 (B4)
+
+The bordered system `[0 b^T; b Omega + D]` has a zero leading diagonal entry (the border), so it is symmetric
+**indefinite**: no Cholesky. R's `solve()` is `dgesv` (LU, partial pivoting) with a `dgecon` singularity test.
+
+**1. `scipy.linalg.solve(A, b)` with default arguments does not call gesv on this matrix at scipy >= 1.15.**
+`assume_a=None` autodetects structure; on the (symmetric) bordered matrix the result equals
+`assume_a="sym"` bit for bit in 14/14 cases, i.e. the symmetric-indefinite LDL^T route the brief says
+not to take. At scipy 1.11.4 (the declared floor) the default is `"gen"` and the two agree. `assume_a="gen"`
+is required, and `dgetrf` + `dgetrs` reproduce `solve(assume_a="gen")` bit for bit at **both** scipy
+versions (asserted: `test_solve_bordered_pivots_equal_netlib_and_driver_is_getrf_getrs`). The port calls
+`dgetrf`/`dgetrs`/`dgecon` directly: one factorisation gives the solution and R's singularity test, which
+`scipy.linalg.solve` does not (it warns; R raises "computationally singular: reciprocal condition number").
+
+**2. The pivot sequences equal netlib's; the solutions do not.** 14/14 pivot vectors match R's dgetrf.
+scipy's solution differs from R's by 185 ulp to 5.8e7 ulp (the latter on `kappa_inf = 4.5e8`) at 1.18.1,
+and by different amounts at 1.11.4 (the bundled OpenBLAS differs between releases): **not bit-reproducible
+across scipy versions either.**
+
+**3. The system netlib LAPACK reproduces R exactly.** `liblapack.so.3.12.1` (R's own) called through ctypes
+on R's captured `A` returns R's solution bit for bit in 14/14 cases. So the break is the **LAPACK library
+(scipy wheels bundle OpenBLAS, whose getrf is a different blocked/recursive implementation), not the
+driver, the pivoting or the algorithm.** Reproducing R's bits from Python would require linking netlib
+LAPACK; I did not do that and recommend against putting it in the library (it would be the only
+non-wheel dependency); it is in the tests, as the evidence for this paragraph.
+
+**4. Bounding it.** A LU solution is only bounded through the conditioning. For two backward-stable
+solves of the same `A`: `||x_py - x_R|| / ||x_R|| <= 2 kappa eta / (1 - kappa eta)`, `eta = gamma_{3n} ||
+|L||U| ||_inf / ||A||_inf` (Higham Thm 9.4), with `kappa`, `L`, `U` computed. Asserted wherever
+`kappa eta < 0.5` (14/14). The bound is **loose**: the observed errors sit 1e-6 to 6.5e-5 of it (kappa
+between 70 and 4.5e8, observed forward error 1.5e-16 to 5e-10). It is a valid gate, not a sharp one.
+End to end from `X` (kernel drift enters `A`, <= 1.3e-16 of `||A||`), the solution differs from R's by
+1.5e-16 to 1.1e-9 relative, amplified by `kappa` as the same theory predicts; the fitted values by up to
+1.1e-9 of `y`.
+
+**5. Other things the port had to keep.** `np.outer(P, P) * Omega` (R: `(P %o% P) * Omega`), `y * y`
+for R's `y^2`, the order `1e-6 + y^2 / Gamma`, the jitter applied *before* the `P Omega P` scaling.
+Model 4's jitter is 1e-6 on the halved `Omega_s`; Model 2's is 0.5e-6 on the halved matrix; the comment at
+`R/mape_sym_svr.R:65-67` explains the 0.5e-6 as a bit-compatibility carry-over and does not mention Model
+4, so the effective regularisation of the symmetrised kernel differs 2x between them. Ported as is; `R/`
+untouched.
+
+## 7. What resisted porting (Part B)
+
+1. **The R algorithms are specified by their arithmetic, not by their algebra.** Both Algorithm 1 and
+   Algorithm 2 are exact transcriptions only because `sum`, `%*%` and `crossprod` are reproduced operation
+   by operation (section 5); a port written from the paper's pseudo-code would not be bit-equal.
+2. **The 200-halving cap of Algorithm 1 is reachable only for a start far outside the box.** It never
+   binds for an in-box or feasible start (those converge in 54-109 halvings); it binds at 200 for
+   `alpha0 = 1e60`. A fixture exists for it (`cap200_huge_outside_box`).
+3. **Odd-degree polynomial / odd-symmetry RBF do not trigger Algorithm 2** (Schur product theorem: odd
+   powers of a Gram matrix and sinh-type series are PSD), contrary to what one would guess. The natural
+   shift cases are `coef0 < 0`: even-degree with odd symmetry, and degree 3 with even symmetry
+   (`Omega_s = -(6 d^2 + 2)/2`). The suggested "linear even-symmetric Model 2" case does what was expected: `K* = -K`
+   bitwise, `Omega_s = 0 + 0.5e-6 I`, and Pass 2 takes its degenerate branch (`n_power_iterations = (5, 1)`);
+   covered by `linear_even_n50`.
+4. **`warm_start_check` semantics differ between R and the binding**: R's projection check is absolute
+   (`1e-9 max C_k`), the binding's start check is relative (`1e-9 (1 + sum(alpha + alpha*))`). Both accept
+   everything R's projection produces (all 30 projected starts, including the psvr_cv ones, were passed
+   through the binding: `test_r_projected_starts_pass_the_binding_feasibility_check`).
