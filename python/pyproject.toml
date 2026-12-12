@@ -1,0 +1,36 @@
+[build-system]
+# scikit-build-core drives CMake; pybind11 supplies the CMake package + headers.
+# pybind11's numpy support is runtime-only (no numpy headers at build time),
+# so numpy is NOT a build requirement.
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "psvr"
+version = "0.1.0.dev0"
+description = "Percentage-error support vector regression (Python port; Phase 1: binding only)"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Pablo Benavides-Herrera" }]
+# FLOORS -- declared, not all tested; see DESIGN.md "Floors".
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.18"
+cmake.build-type = "Release"
+wheel.packages = ["src/psvr"]
+# Print every compile line, so the -ffp-contract=off requirement can be
+# checked from the build log (see DESIGN.md) instead of trusting CMakeLists.
+build.verbose = true
+# NOTE: ../src is outside this directory, so an sdist does not contain the
+# core and cannot be built. Blocks publishing, not development. DESIGN.md.
+sdist.include = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

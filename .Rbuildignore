@@ -24,3 +24,4 @@
 ^README\.html$
 ^cran-comments\.md$
 ^claude$
+^python$

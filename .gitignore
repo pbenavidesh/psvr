@@ -74,3 +74,11 @@ src/symbols.rds
 # reaching the tarball costs an R CMD check NOTE ("Non-standard file/directory
 # found at top level").
 README.html
+
+# Python port (python/): build artefacts and the local virtualenv.
+build/
+dist/
+*.so
+*.egg-info
+.venv
+__pycache__/
