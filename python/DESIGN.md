@@ -109,7 +109,7 @@ pybind11 >= 2.13, CMake >= 3.18).
   1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
   2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
   floor versions really are the ones used): both build and pass the full suite
-  (**357 passed, 0 skipped**, x86-64 Linux, gcc 15.2, no `NOT_CRAN` setting applies to this suite).
+  (**381 passed, 0 skipped** in each, x86-64 Linux, gcc 15.2; no `NOT_CRAN` setting applies to this suite).
   Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
@@ -237,9 +237,10 @@ is already **narrower** than R's:
 | input | R (`.fit_*`) | Python (binding / port) |
 |---|---|---|
 | `y <= 0` | `stop()` (`.validate_y_positive`) | `ValueError`, same rule |
-| `y = NaN` | `all(y > 0)` is `NA`, so `if (!NA)` raises "missing value where TRUE/FALSE needed" (accidental) | rejected explicitly (finite check) |
-| `y = Inf` | **accepted**: `100 C / Inf = 0`, so that sample's box is `[0, 0]`; Models 3/4 get `Inf/Inf` | rejected |
-| `X` with NaN/Inf | not checked by the fitters (a NaN kernel reaches the solver) | rejected |
+| `y = NaN` | `stop("missing value where TRUE/FALSE needed")` (`all(y > 0)` is `NA`); an accidental error, not a validation message. Measured, Models 1 and 3 | rejected explicitly (finite check) |
+| `y = Inf` | **accepted, no warning**: `100 C / Inf = 0` gives that sample a `[0, 0]` box; Model 1 returns a fit with `converged = TRUE` and `alpha_3 = alpha*_3 = 0`; Model 3 returns a fit. Measured | rejected |
+| `X` with NaN | **Model 1: R aborts with `free(): invalid size`** (heap corruption in the core, process dies; measured on this HEAD build, 20 x 3 RBF). Model 3 returns a fit whose `alpha` is all NaN | rejected |
+| `X` with Inf | Model 1 returns a fit with `converged = FALSE` and a non-convergence warning (measured) | rejected |
 | non-float64 / non-F-contiguous arrays | `as.matrix` / `as.numeric` coerce silently | the **binding** rejects (no cast); the estimator will cast once at its boundary |
 | warm-start feasibility | R **projects first**, then checks with an ABSOLUTE tolerance `1e-9 max C_k` | the binding **rejects** an unprojected start, with a RELATIVE tolerance `1e-9 (1 + sum(alpha + alpha*))`; the port's `warm_start_init` keeps R's absolute check |
 | `C`, `eps`, `gamma` ranges | checked | checked, plus `tol`, `n_freeze`, `n_check`, `max_iter` |
@@ -253,7 +254,7 @@ only where R currently computes garbage or errors cryptically); **(2)** keep Pyt
 as intentional ("Python raises where R would silently produce NaN or an Inf-box fit"); **(3)** loosen Python to
 R's behaviour (the core has no defence against NaN/Inf: it would loop or return NaN). I recommend **(2) now**
 and filing **(1) for `y` and `X` finiteness only** as an R-side follow-up; **(3) is not safe**. The decision
-is yours; until it is made the estimator must not paper over the difference by adding checks that R lacks or
+is yours; The `X`-NaN crash is the strongest argument for (1) on `X`: it is a process abort, not a wrong number, and it is reachable from the public R API; I have not touched `R/` or `src/`, and I have not located the out-of-bounds write. Until the decision is made the estimator must not paper over the difference by adding checks that R lacks or
 removing ones the core needs.
 
 ## Packaging: the sdist decision (A5; recorded, NOT implemented)

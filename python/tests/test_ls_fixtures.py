@@ -21,6 +21,7 @@ import scipy.linalg as sl
 from scipy.linalg import lapack
 
 import bounds as B
+from bounds import spec_kernel_bound, spec_sym_bound
 from psvr import _lssvr
 from psvr._kernels import kernel_matrix, sym_kernel_matrix
 from psvr._lssvr import (assemble_bordered_system, resolve_precondition, solve_bordered,
@@ -121,25 +122,26 @@ def test_system_netlib_lapack_reproduces_r_exactly(fxb, cn):
 
 
 @pytest.mark.parametrize("cn", CASES)
-def test_solve_bordered_pivots_equal_netlib_and_driver_is_getrf_getrs(fxb, report, cn):
+def test_solve_bordered_pivots_equal_netlib(fxb, report, cn):
     c, a = _case(fxb, cn)
     A, rhs = a["A"], a["rhs"]
     x = solve_bordered(A, rhs)
-    # the driver identity: dgetrf + dgetrs == scipy.linalg.solve(assume_a="gen"), at this scipy version
-    assert np.array_equal(BITS(x), BITS(sl.solve(A, rhs, assume_a="gen")))
     lu, piv, info = lapack.dgetrf(np.asfortranarray(A))
     assert info == 0
     if os.path.exists(SYSTEM_LAPACK):
         _, ipiv = _system_dgesv(A, rhs)
         assert np.array_equal(piv + 1, ipiv), "pivot sequences differ from netlib's"
     # default scipy.linalg.solve may NOT be gesv: record what it does here (version dependent)
+    # not asserted (it is a property of scipy's wrappers, which can change between versions): the port calls
+    # getrf/getrs itself, so it does not depend on what solve(assume_a="gen") dispatches to
+    d_gen = bool(np.array_equal(BITS(sl.solve(A, rhs, assume_a="gen")), BITS(x)))
     d_default = bool(np.array_equal(BITS(sl.solve(A, rhs)), BITS(x)))
     d_sym = bool(np.array_equal(BITS(sl.solve(A, rhs, assume_a="sym")), BITS(sl.solve(A, rhs))))
     kappa, eta = _forward_bound(A)
     report("LS solve: scipy (OpenBLAS) vs R's netlib solution", case=cn, scipy=scipy.__version__, n=A.shape[0],
            kappa_inf=kappa, ulp_vs_R=int(ulp_distance(x, a["sol"]).max()),
            bit_equal_R=bool(np.array_equal(BITS(x), BITS(a["sol"]))),
-           default_solve_equals_gen=d_default, default_solve_equals_sym=d_sym)
+           gen_equals_port=d_gen, default_solve_equals_port=d_default, default_solve_equals_sym=d_sym)
 
 
 @pytest.mark.parametrize("cn", CASES)
@@ -153,8 +155,8 @@ def test_solution_within_forward_error_bound_of_r(fxb, report, cn):
     err = float(np.linalg.norm(x - a["sol"], np.inf) / np.linalg.norm(a["sol"], np.inf))
     ke = kappa * eta
     bound = 2 * ke / (1 - ke) if ke < 0.5 else float("inf")
-    if ke < 0.5:
-        assert err <= bound, f"forward error {err:.3g} > bound {bound:.3g}"
+    assert ke < 0.5, f"kappa*eta = {ke:.3g}: the perturbation bound is vacuous for this case"
+    assert err <= bound, f"forward error {err:.3g} > bound {bound:.3g}"
     report("LS solve forward error vs derived bound (same A)", case=cn, kappa_inf=kappa, kappa_eta=ke,
            observed=err, bound=bound, use=err / bound if np.isfinite(bound) else float("nan"),
            asserted=ke < 0.5)
@@ -178,6 +180,13 @@ def test_fit_from_x_vs_r(fxb, report, cn):
     c, a = _case(fxb, cn)
     spec = K[c["kernel"]]
     raw = kernel_matrix(spec, a["X"]) if c["model"] == 3 else sym_kernel_matrix(spec, a["X"], c["a"])
+    # stage 0: the ported kernel assembly against R's raw matrix, in the Part A bound form, BEFORE anything downstream
+    if c["model"] == 3:
+        kb = spec_kernel_bound(spec, a["X"], a["X"], a["Omega_raw"])
+    else:                                            # R's separate blocks are not stored: scale with the binding's own
+        Kp, Kn = kernel_matrix(spec, a["X"]), kernel_matrix(spec, a["X"], np.asfortranarray(-a["X"]))
+        kb, _ = spec_sym_bound(spec, a["X"], Kp, Kn)
+    assert np.all(np.abs(raw - a["Omega_raw"]) <= kb), f"{cn}: ported kernel assembly outside the Part A bound"
     A_py, rhs_py = assemble_bordered_system(raw, a["y"], c["gamma"], c["precondition_applied"])
     assert np.array_equal(BITS(rhs_py), BITS(a["rhs"]))          # y-only: exact
     x = solve_bordered(A_py, rhs_py)
@@ -186,8 +195,8 @@ def test_fit_from_x_vs_r(fxb, report, cn):
     total = kappa * (d_in + 2 * eta)
     err = float(np.linalg.norm(x - a["sol"], np.inf) / np.linalg.norm(a["sol"], np.inf))
     bound = total / (1 - total) if total < 0.5 else float("inf")
-    if total < 0.5:
-        assert err <= bound, f"end-to-end error {err:.3g} > bound {bound:.3g}"
+    assert total < 0.5, f"{cn}: kappa (d_in + 2 eta) = {total:.3g}: the bound is vacuous (assembly bug or ill-conditioning)"
+    assert err <= bound, f"end-to-end error {err:.3g} > bound {bound:.3g}"
     fit = solve_lssvr(raw, a["y"], c["gamma"], c["precondition"])
     assert fit["precondition_applied"] == c["precondition_applied"]
     rel = lambda u, v: float(np.max(np.abs(u - v)) / np.max(np.abs(v)))

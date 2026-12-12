@@ -14,7 +14,9 @@ import numpy as np
 import pytest
 
 import psvr
+from psvr._rnum import LONGDOUBLE_IS_X87
 from psvr._kernels import kernel_matrix, prepare_omega_m1, prepare_omega_m2, sym_kernel_matrix
+from bounds import spec_kernel_bound, spec_sym_bound
 from conftest import fixture_keys, ulp_distance
 
 CASES = fixture_keys("psvr_fixtures", "solver_cases")
@@ -39,8 +41,17 @@ def test_pipeline_from_x_vs_r(fx, report, cn):
     raw_R, Om_R = fx.arr(f"solver/{cn}/Omega_raw"), fx.arr(f"solver/{cn}/Omega")
     sym = m["model"] != "mape"
     raw = sym_kernel_matrix(spec, X, m["a"]) if sym else kernel_matrix(spec, X)
+    # stage 0: the ported kernel assembly against R's raw matrix inside the Part A bound, before anything downstream
+    if sym:
+        Kp, Kn = kernel_matrix(spec, X), kernel_matrix(spec, X, np.asfortranarray(-X))
+        kb, _ = spec_sym_bound(spec, X, Kp, Kn)
+    else:
+        kb = spec_kernel_bound(spec, X, X, raw_R)
+    assert np.all(np.abs(raw - raw_R) <= kb), f"{cn}: ported kernel assembly outside the Part A bound"
     prep = (lambda r: prepare_omega_m2(r)[0]) if sym else prepare_omega_m1
 
+    if sym and not LONGDOUBLE_IS_X87:
+        pytest.skip("Algorithm 2 bit-identity needs x87 long double (see test_omega_projection_spectral.py)")
     assert np.array_equal(BITS(prep(raw_R)), BITS(Om_R))           # the ports add no divergence
     Om_py = np.asfortranarray(prep(raw))
     mu_R = fx.arr(f"solver/{cn}/mu")[0] if fx.has(f"solver/{cn}/mu") else 0.0
@@ -78,10 +89,11 @@ def test_pipeline_from_x_vs_r(fx, report, cn):
 
 @pytest.mark.parametrize("cn", ["m1_rbf", "m1_rbf_lognorm", "m1_poly3", "m2_even_rbf", "m1_rbf_extreme", "m2_odd_rbf_extreme"])
 def test_solver_sensitivity_to_one_ulp_in_one_entry(fx, report, cn):
-    """The amplification is a property of the SOLVER on this problem class, not of the kernel drift: the
-    same Omega bytes as R's, with ONE symmetric pair of entries moved by ONE ulp, 30 random positions.
-    Benign y: the trajectory is unchanged. y spanning 4 orders (box 100 C / y_k spans 4 orders): it changes
-    in most trials. REPORTED (structural check: converged still matches)."""
+    """R's own Omega bytes with ONE symmetric pair of entries moved by ONE ulp, 30 random positions: a
+    property of the SOLVER, not of the kernel drift. On the fixtures the extreme-y cases (both RBF, same data
+    set) change trajectory in most trials and the benign ones do not. That the cause is the y range is NOT
+    established (see PHASE1_DRIFT.md section 5: a benign data set also changed 2/20 on a new seed).
+    REPORTED; asserted: converged still matches."""
     rng = np.random.default_rng(7)
     m = fx.solver_cases[cn]
     o = m["opts"]

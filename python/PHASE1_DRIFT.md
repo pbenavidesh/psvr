@@ -399,13 +399,33 @@ drift, and on two of 17 cases it is amplified by SMO (`tests/test_pipeline_from_
 | m2_odd_rbf_extreme | 4.9e3 | 26,280 / 26,700 | 6.2e-5 | 3.1e-7 | **0.019** |
 | the other 15 | <= 84 | equal | <= 4.2e-10 | <= 8.7e-13 | <= 3.6e-10 |
 
-It is **not** the kernel drift in particular: with R's own Omega bytes and ONE symmetric pair of entries
-moved by ONE ulp (30 random positions), the extreme-`y` problems change trajectory in 25/30 and 27/30
-trials (iteration count differs by up to 323 and 4,591) while the benign-`y` problems change in 0/30
-(`test_solver_sensitivity_to_one_ulp_in_one_entry`). Interpretation: with a box `100 C / y_k` spanning four
-orders of magnitude, a rounding-level change reorders a tie among KKT violators and the iterates take a
-different, equally tolerance-satisfying path (tol = 1e-3). The two solutions are *both* "converged"
-and differ in fitted value by up to 5.5% of `y` at the worst sample.
+It is **not** specific to the kernel drift: with R's own Omega bytes and ONE symmetric pair of entries moved
+by ONE ulp (30 random positions), the two extreme-`y` fixture problems change trajectory in 25/30 and 27/30
+trials (iteration count differs by up to 323 and 4,591) while the four benign fixture problems change in
+0/30 (`test_solver_sensitivity_to_one_ulp_in_one_entry`).
+
+**What that does and does not establish.** Both sensitive fixtures are RBF fits on the *same* extreme-`y`
+data set, so the fixtures alone cannot separate "extreme `y`" from "that data set". A follow-up (scratch
+script, not a committed test; 20 one-ulp trials per cell, RBF sigma 1.5, N = 80, p = 3, C and the other
+options those of `m1_rbf_extreme`) on three NEW random data sets:
+
+| data set | y ratio | iterations | trajectory changed (of 20) | max iteration difference |
+|---|---|---|---|---|
+| seed 1, extreme | 4.2e3 | 68,190 | 20 | 8,187 |
+| seed 2, extreme | 2.7e3 | 54,539 | 16 | 6,188 |
+| seed 3, extreme | 4.5e3 | 23,057 | 9 | 2,271 |
+| seed 1, benign | 4.9 | 7,441 | 0 | 0 |
+| seed 2, benign | 4.8 | 6,728 | 0 | 0 |
+| seed 3, benign | 4.5 | 13,548 | **2** | 638 |
+
+So the sensitivity reproduces on RBF with a wide `y` range, **and a benign-`y` data set also changed in 2/20
+trials**: the `y` ratio is associated with it, not shown to be the governing variable (the same mistake the
+CLAUDE.md "Known limitation" note records for kernels). Poly3 and linear on the same data all reach the
+100,000-iteration cap, so their iteration count cannot show a trajectory change at all (0/20 means nothing
+there). **The mechanism is not established.** The conjecture that fits the data is that a rounding-level
+change flips the choice of working pair among near-ties and the iterates follow a different, equally
+tolerance-satisfying path (tol = 1e-3); it has not been tested (it would need the pair trace). The two
+solutions the fixtures produce are both "converged" and differ in fitted value by up to 5.5% of `y`.
 
 **Consequence for Phase 2 gates.** Bitwise `alpha` parity is attainable only from identical Omega bytes
 (already demonstrated, 17/17, Phase 1). From a Python-built Omega it is not attainable for this problem
@@ -418,12 +438,13 @@ quantities and asserts only the structural outcome (`converged`).
 The bordered system `[0 b^T; b Omega + D]` has a zero leading diagonal entry (the border), so it is symmetric
 **indefinite**: no Cholesky. R's `solve()` is `dgesv` (LU, partial pivoting) with a `dgecon` singularity test.
 
-**1. `scipy.linalg.solve(A, b)` with default arguments does not call gesv on this matrix at scipy >= 1.15.**
-`assume_a=None` autodetects structure; on the (symmetric) bordered matrix the result equals
+**1. `scipy.linalg.solve(A, b)` with default arguments does not call gesv on this matrix at scipy 1.18.1.**
+`assume_a=None` autodetects structure there (measured at 1.11.4 and 1.18.1 only; the version in between where it
+changed is not established); on the (symmetric) bordered matrix the result equals
 `assume_a="sym"` bit for bit in 14/14 cases, i.e. the symmetric-indefinite LDL^T route the brief says
 not to take. At scipy 1.11.4 (the declared floor) the default is `"gen"` and the two agree. `assume_a="gen"`
 is required, and `dgetrf` + `dgetrs` reproduce `solve(assume_a="gen")` bit for bit at **both** scipy
-versions (asserted: `test_solve_bordered_pivots_equal_netlib_and_driver_is_getrf_getrs`). The port calls
+versions (reported, not asserted: `test_solve_bordered_pivots_equal_netlib`, column `gen_equals_port`). The port calls
 `dgetrf`/`dgetrs`/`dgecon` directly: one factorisation gives the solution and R's singularity test, which
 `scipy.linalg.solve` does not (it warns; R raises "computationally singular: reciprocal condition number").
 
@@ -451,8 +472,8 @@ End to end from `X` (kernel drift enters `A`, <= 1.3e-16 of `||A||`), the soluti
 **5. Other things the port had to keep.** `np.outer(P, P) * Omega` (R: `(P %o% P) * Omega`), `y * y`
 for R's `y^2`, the order `1e-6 + y^2 / Gamma`, the jitter applied *before* the `P Omega P` scaling.
 Model 4's jitter is 1e-6 on the halved `Omega_s`; Model 2's is 0.5e-6 on the halved matrix; the comment at
-`R/mape_sym_svr.R:65-67` explains the 0.5e-6 as a bit-compatibility carry-over and does not mention Model
-4, so the effective regularisation of the symmetrised kernel differs 2x between them. Ported as is; `R/`
+`R/mape_sym_svr.R:65-67` explains the 0.5e-6 as a bit-compatibility carry-over, and the one at line 56 says
+"Same convention used by Model 4", which Model 4's un-halved 1e-6 contradicts; so the effective regularisation of the symmetrised kernel differs 2x between them. Ported as is; `R/`
 untouched.
 
 ## 7. What resisted porting (Part B)

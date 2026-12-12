@@ -58,7 +58,8 @@ def _kernel(fx, X, name, *, order="fwd", acc=np.float64, drop_last=False, bad_si
         t = t[..., :-1]
     if order == "rev":
         t = t[..., ::-1]
-    if order == "pairwise":
+    if order == "pairwise":                    # NB numpy only goes pairwise above 8 elements: at p = 7 this is
+        #                                         effectively sequential; the real pairwise check is scripts/bound_mutation.py
         s = t.sum(axis=-1)                      # numpy pairwise summation
     else:
         s = np.add.accumulate(t.astype(acc), axis=-1)[..., -1].astype(np.float64)

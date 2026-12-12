@@ -15,8 +15,13 @@ from psvr._kernels import (JITTER, add_to_diagonal, kernel_matrix, prepare_omega
                            prepare_omega_m2, sym_kernel_matrix)
 from psvr._spectral import adaptive_spectral_shift
 from psvr._warm_start import project, warm_start_init
+from bounds import spec_sym_bound
 from conftest import deviation, fixture_keys, ulp_distance
 
+# Bit-identity of Algorithms 1 and 2 with R holds where numpy.longdouble is the x87 80-bit type (x86-64
+# Linux / macOS-x86): R's sum() accumulates in long double. Elsewhere (MSVC, arm64) these are expected to
+# differ by a few ulp, which is a platform fact and not a defect; the other tests do not depend on it.
+needs_x87 = pytest.mark.skipif(not _rnum.LONGDOUBLE_IS_X87, reason="numpy.longdouble is not x87 80-bit here")
 BITS = lambda a: np.ascontiguousarray(a, dtype=np.float64).view(np.int64)
 KERNEL_SPECS = {
     "rbf": {"type": "rbf", "sigma": 1.5}, "lin": {"type": "linear"}, "linear": {"type": "linear"},
@@ -28,7 +33,9 @@ KERNEL_SPECS = {
 
 # ======================================================================= B1 ==
 def test_jitter_constants_are_not_uniform():
-    """Verified against R/mape_svr.R:55, mape_sym_svr.R:68, rmspe_lssvr.R:26, rmspe_sym_lssvr.R:33."""
+    """Verified against R/mape_svr.R:55, mape_sym_svr.R:68, rmspe_lssvr.R:26, rmspe_sym_lssvr.R:33.
+    R's own comment at mape_sym_svr.R:56 says "Same convention used by Model 4"; Model 4's 1e-6 on the same
+    halved matrix is what contradicts it most directly (Model 2 applies 0.5e-6)."""
     assert JITTER == {"m1": 1e-6, "m2": 0.5e-6, "m3": 1e-6, "m4": 1e-6}
     # the effective regularisation of the symmetrised kernel differs 2x between Models 2 and 4
     assert JITTER["m4"] == 2 * JITTER["m2"]
@@ -36,6 +43,7 @@ def test_jitter_constants_are_not_uniform():
 
 @pytest.mark.parametrize("cn", ["m1_rbf", "m1_poly3", "m2_even_rbf", "m2_odd_rbf", "m2_even_poly2",
                                 "m1_rbf_lognorm", "m2_odd_poly2neg", "m1_linear_cap", "m2_even_poly4_cap"])
+@needs_x87
 def test_prepare_omega_from_r_raw_is_byte_exact(fx, report, cn):
     """The library's preparation (jitter, and Algorithm 2 for Model 2) turns R's raw kernel into
     the matrix the core received, byte for byte. This includes the shift-firing case."""
@@ -64,6 +72,21 @@ def test_sym_kernel_matrix_matches_r_formula_exactly(fx, name, a):
     KR, KnR = fx.arr(f"kern/{name}/self"), fx.arr(f"kern/{name}/neg")
     ref = fx.arr(f"kern/{name}/sym_{'even' if a == 1 else 'odd'}")
     assert np.array_equal(BITS(0.5 * (KR + a * KnR)), BITS(ref))
+    # ... and the PORTED function, built from X, against R's matrix within the Part A composed bound
+    bound, _ = spec_sym_bound(KERNEL_SPECS[name], X1, KR, KnR)
+    assert np.all(np.abs(mine - ref) <= bound), f"{name} a={a}: max use {np.max(np.abs(mine - ref) / bound):.3g}"
+
+
+def test_sym_kernel_matrix_sign_of_a_is_load_bearing():
+    """A flipped `a` must be caught by the same bound: it changes Omega_s by ~|K*| >> the bound."""
+    X = np.asfortranarray(np.random.default_rng(0).normal(size=(30, 4)))
+    for name in ("rbf", "poly2"):
+        spec = KERNEL_SPECS[name]
+        K, Kn = kernel_matrix(spec, X), kernel_matrix(spec, X, np.asfortranarray(-X))
+        bound, _ = spec_sym_bound(spec, X, K, Kn)
+        for a in (1, -1):
+            wrong = 0.5 * (K + (-a) * Kn)
+            assert np.any(np.abs(wrong - sym_kernel_matrix(spec, X, a)) > bound)
 
 
 def test_sym_kernel_matrix_validates_a():
@@ -90,6 +113,7 @@ def test_spectral_every_branch_is_covered(fxb):
 
 
 @pytest.mark.parametrize("cn", fixture_keys("psvr_fixtures_b", "spec_cases"))
+@needs_x87
 def test_spectral_shift_bit_identical_to_r(fxb, report, cn):
     c = fxb.meta["spec_cases"][cn]
     Om = fxb.arr(f"spec/{cn}/Omega_in")
@@ -171,6 +195,7 @@ def test_spectral_from_binding_kernel_does_not_amplify_drift(fxb, report, cn):
 
 # ======================================================================= B3 ==
 @pytest.mark.parametrize("cn", fixture_keys("psvr_fixtures_b", "proj_cases"))
+@needs_x87
 def test_projection_bit_identical_to_r(fxb, report, cn):
     c = fxb.meta["proj_cases"][cn]
     a0, s0, Ck = (fxb.arr(f"proj/{cn}/{n}") for n in ("alpha0", "alpha_star0", "C_k"))
@@ -196,6 +221,7 @@ def test_projection_fixture_covers_every_branch_and_both_violation_signs(fxb):
     assert any(c["source"] == "psvr_cv" for c in cs)
 
 
+@needs_x87
 def test_projection_closes_the_loop_with_the_phase1_fixture(fx, fxb):
     """Python projection of R's pre-projection vectors == the projected vectors Phase 1 stored."""
     cn = "phase1_m1_rbf_warm_pre"

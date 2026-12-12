@@ -168,3 +168,20 @@ def kernel_bound(kind, A, Bop, K_ref, *, sigma=None, coef0=None, degree=None):
     if kind == "linear":
         return bound_linear(S, p)
     return bound_poly(S, p, coef0, degree)
+
+
+# ---- convenience for tests that hold a kernel SPEC (the library's dict) rather than R's parameter record
+def spec_kernel_bound(spec, A, Bop, ref):
+    """kernel_bound for a library kernel spec dict ({"type": "rbf"|"linear"|"polynomial", ...})."""
+    kind = {"rbf": "rbf", "linear": "linear", "polynomial": "poly"}[spec["type"]]
+    return kernel_bound(kind, A, Bop, ref, sigma=spec.get("sigma"),
+                        coef0=None if "coef0" not in spec else float(spec["coef0"]),
+                        degree=None if "degree" not in spec else int(spec["degree"]))
+
+
+def spec_sym_bound(spec, X, K_ref, Kn_ref):
+    """bound_sym for Omega_s = 0.5 (K + a K*) built from X. K_ref / K*_ref only set the SCALE of the bound
+    (the condition scale and the poly/rbf magnitudes); when R's separate blocks are not stored, pass the
+    binding's own: they differ by O(1e-16) relative, far inside the 1e-12 safety factor."""
+    Xn = np.asfortranarray(-X)
+    return bound_sym(spec_kernel_bound(spec, X, X, K_ref), spec_kernel_bound(spec, X, Xn, Kn_ref), K_ref, Kn_ref)
