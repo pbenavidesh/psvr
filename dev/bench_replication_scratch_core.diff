@@ -1,0 +1,49 @@
+--- src-head/src/core_smo_solve.cpp	2026-12-12 22:24:47.000000000 -0600
++++ src-scratch/src/core_smo_solve.cpp	2026-12-13 01:22:07.499113413 -0600
+@@ -9,6 +9,8 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
++#include <cstring>
+ #include <cstddef>
+ #include <limits>
+ 
+@@ -169,6 +171,18 @@
+   // F4 Theorem 3 — asymmetric per-sample freeze thresholds.
+   // R:  n_freeze_alpha_per <- pmax(5L, as.integer(ceiling(n_freeze * y_bar / y)))
+   //     n_freeze_astar_per <- pmax(1L, as.integer(floor  (n_freeze * y     / y_bar)))
++  // SCRATCH SWITCHES (instrument B). Unset / "asym" / "max" == the shipped rules.
++  const char* fr_env = std::getenv("PSVR_FREEZERULE");
++  const bool freeze_uniform = (fr_env != nullptr && std::strcmp(fr_env, "uniform") == 0);
++  if (fr_env != nullptr && std::strcmp(fr_env, "uniform") != 0 && std::strcmp(fr_env, "asym") != 0) std::abort();
++  const char* tr_env = std::getenv("PSVR_TOLRULE");
++  int tolrule = 0;   // 0 = max (shipped), 1 = uniform tol*mean(y), 2 = min
++  if (tr_env != nullptr) {
++    if (std::strcmp(tr_env, "max") == 0) tolrule = 0;
++    else if (std::strcmp(tr_env, "uniform") == 0) tolrule = 1;
++    else if (std::strcmp(tr_env, "min") == 0) tolrule = 2;
++    else std::abort();
++  }
+   IndexVec n_freeze_alpha_per(N);
+   IndexVec n_freeze_astar_per(N);
+   for (Index k = 0; k < N; ++k) {
+@@ -178,6 +192,7 @@
+     Index s_int = to_index_sat(s_raw);
+     if (a_int < 5) a_int = 5;
+     if (s_int < 1) s_int = 1;
++    if (freeze_uniform) { a_int = opts.n_freeze; s_int = opts.n_freeze; }   // SCRATCH: uniform rule
+     n_freeze_alpha_per[k] = a_int;
+     n_freeze_astar_per[k] = s_int;
+   }
+@@ -322,7 +337,9 @@
+     }
+ 
+     // F4 Theorem 8: per-pair tolerance using BOTH sample y's.
+-    const double tol_pair = opts.tol * std::max(y[p], y[k_j_w1]);
++    const double tol_pair = (tolrule == 0) ? opts.tol * std::max(y[p], y[k_j_w1])
++                          : (tolrule == 1) ? tol_eff
++                                           : opts.tol * std::min(y[p], y[k_j_w1]);   // SCRATCH switch
+ 
+     if (Delta <= tol_pair) {
+       bool any_inactive = false;
