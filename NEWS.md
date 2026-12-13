@@ -1,3 +1,19 @@
+# psvr (development version)
+
+* Non-finite input is now refused instead of fitted. A non-finite target
+  (`Inf`, `NaN` or `NA`) stops all four fitters with an error, and a
+  non-finite entry in `X` (hence in the kernel matrix) stops `psvr_mape()`
+  with an error before the solver runs. Previously `psvr_mape()` on a target
+  containing `Inf` returned a fit with `converged = TRUE` whose dual
+  variables were all zero, and a `NaN` or `Inf` in `X` could make the SMO
+  solver read and write outside its arrays (heap corruption, seen as an
+  aborted R session). Fits on finite, strictly positive data are unchanged:
+  every result is bit-identical to 0.1.0.
+* The SMO core no longer converts a floating-point value outside the range of
+  its integer type, which was undefined behaviour. This could be reached by a
+  finite, strictly positive target with an extreme range
+  (`max(y) / min(y)` beyond about 1e18) and is now saturated.
+
 # psvr 0.1.0
 
 Initial CRAN release.

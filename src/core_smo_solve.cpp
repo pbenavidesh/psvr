@@ -120,9 +120,33 @@ bool fp_contraction_is_off() {
 }
 #endif
 
+// double -> Index without undefined behaviour. static_cast of a NaN, an
+// infinity or a value outside the range of Index is UB; this saturates at
+// +/-2^62 instead. Values inside that range convert exactly as before, so
+// it is inert wherever the plain cast was defined.
+static inline Index to_index_sat(double v) {
+  const double hi = 4611686018427387904.0;  // 2^62
+  if (!(v < hi))  return Index{1} << 62;    // also NaN and +Inf
+  if (!(v > -hi)) return -(Index{1} << 62);
+  return static_cast<Index>(v);
+}
+
 FitResult smo_fit(const double* Omega, Index N,
                   const double* y, const FitOptions& opts) {
   FitResult res;
+
+  // ---- Non-finite input guard ----
+  // The loop below assumes a finite Omega and finite, strictly positive y.
+  // On anything else, return a well-formed NON-converged result (zero duals,
+  // converged = false, iterations = 0) instead of iterating on NaN, which
+  // reached out-of-bounds indices (see the sentinel fixes above). R callers
+  // stop() with a message before getting here, and the Python binding
+  // validates before calling; this protects any caller that does neither (the
+  // standalone driver, a future binding). O(N^2), negligible against the solve.
+  bool finite_in = true;
+  for (Index k = 0; k < N && finite_in; ++k) finite_in = std::isfinite(y[k]) && y[k] > 0.0;
+  for (Index k = 0; k < N * N && finite_in; ++k) finite_in = std::isfinite(Omega[k]);
+  if (!finite_in) { res.alpha.assign(N, 0.0); res.alpha_star.assign(N, 0.0); return res; }
 
   // ---- Setup ----
   const double scale = opts.eps / 100.0;
@@ -150,8 +174,8 @@ FitResult smo_fit(const double* Omega, Index N,
   for (Index k = 0; k < N; ++k) {
     const double a_raw = std::ceil(opts.n_freeze * y_bar / y[k]);
     const double s_raw = std::floor(opts.n_freeze * y[k] / y_bar);
-    Index a_int = static_cast<Index>(a_raw);
-    Index s_int = static_cast<Index>(s_raw);
+    Index a_int = to_index_sat(a_raw);
+    Index s_int = to_index_sat(s_raw);
     if (a_int < 5) a_int = 5;
     if (s_int < 1) s_int = 1;
     n_freeze_alpha_per[k] = a_int;

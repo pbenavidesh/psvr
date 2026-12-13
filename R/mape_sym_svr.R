@@ -72,6 +72,7 @@
   # and adds a μ·I shift if the matrix is numerically indefinite. For
   # shift-invariant kernels (e.g., RBF), Ωs is PSD and the no-shift branch
   # always selects, preserving bit-identicality with F1/F2.
+  .validate_omega_finite(Omega_s)
   spec    <- .adaptive_spectral_shift(Omega_s)
   Omega_s <- spec$Omega_use
 

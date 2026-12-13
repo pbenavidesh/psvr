@@ -2,7 +2,18 @@
 # public entry points, psvr_mape() and psvr_rmspe().
 
 # Validate strictly-positive targets. All percentage-error losses require y > 0.
+# They must also be finite: an Inf target is not positive in any useful sense
+# (a zero-width dual box), and NA / NaN fail the comparison below with an
+# unhelpful "missing value" error.
 .validate_y_positive <- function(y) {
+  if (!all(is.finite(y))) {
+    n_bad <- sum(!is.finite(y))
+    stop(sprintf(
+      paste0("%d target value%s not finite (NA, NaN or Inf). ",
+             "All targets must be finite and strictly positive for percentage-error loss."),
+      n_bad, if (n_bad == 1L) " is" else "s are"
+    ))
+  }
   if (!all(y > 0)) {
     n_bad <- sum(y <= 0)
     stop(sprintf(
@@ -10,6 +21,17 @@
              "All targets must be strictly positive for percentage-error loss."),
       n_bad, if (n_bad == 1L) " is" else "s are", min(y)
     ))
+  }
+  invisible(NULL)
+}
+
+# The SMO core and the spectral-shift power iteration both assume a finite
+# kernel matrix; a NaN / Inf in X (or a kernel that overflows) produces one.
+.validate_omega_finite <- function(Omega) {
+  if (!all(is.finite(Omega))) {
+    stop("The kernel matrix contains non-finite values (NA, NaN or Inf). ",
+         "Check `X` for missing or infinite entries and the kernel parameters.",
+         call. = FALSE)
   }
   invisible(NULL)
 }

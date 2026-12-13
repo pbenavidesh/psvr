@@ -90,6 +90,7 @@
   }
 
   Omega <- K_acc$get_omega()
+  .validate_omega_finite(Omega)
   opts <- list(
     C                 = as.numeric(C),
     eps               = as.numeric(eps),
