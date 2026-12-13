@@ -259,8 +259,14 @@ FitResult smo_fit(const double* Omega, Index N,
       if (ix_s < 0 || v > tau_s) { tau_s = v; ix_s = idx; }
     }
     Index p; bool i_is_alpha; double tau_i;
-    if (tau_a >= tau_s) { p = ix_a; i_is_alpha = true;  tau_i = tau_a; }
+    // `ix_s < 0` (alpha* side empty) must select the alpha side, and a NaN
+    // tau_a must not fall through to the else branch with ix_s == -1: that
+    // made p = -1 and every later K_p / alpha_star[p] access out of bounds.
+    // On finite input at least one up-set is non-empty (the break above),
+    // so this selects exactly what `tau_a >= tau_s` selected.
+    if (ix_s < 0 || (ix_a >= 0 && tau_a >= tau_s)) { p = ix_a; i_is_alpha = true;  tau_i = tau_a; }
     else                { p = ix_s; i_is_alpha = false; tau_i = tau_s; }
+    if (p < 0) break;  // no admissible i (NaN scores): same exit as the safeguard below
 
     // ---- Build low_* pool (alpha-side first, then alpha*-side) ----
     // We don't need to materialize the concatenation as in R; we just
@@ -368,6 +374,9 @@ FitResult smo_fit(const double* Omega, Index N,
       }
       j_is_alpha = found_in_alpha;
     }
+    // A NaN score (score > best_score is false for NaN) can leave q unset
+    // while wss3_filter_hit_any is true, which skips the WSS1 fallback.
+    if (q < 0) break;  // same exit as the numerical safeguard below
     const double tau_j = j_is_alpha ? tau_alpha[q] : tau_alphastar[q];
 
     // F7: fetch K_q early (block-k=4 xi needs it before pair-1 update).
