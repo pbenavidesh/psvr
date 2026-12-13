@@ -129,6 +129,5 @@ if (requireNamespace("rsample", quietly = TRUE) &&
                  C = 10, eps = 5)
   median(vapply(res$metrics, function(m) m[["mape"]], numeric(1)))
 }
-#> Warning: SMO solver did not converge within max_iter = 100000 (final iter = 100000)
-#> [1] 157.6322
+#> [1] 157.6246
 ```

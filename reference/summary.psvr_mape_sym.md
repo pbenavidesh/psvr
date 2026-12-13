@@ -54,6 +54,6 @@ summary(fit)
 #>     C      = 10
 #>     eps    = 5
 #> 
-#>   SMO iterations:  2926 (converged)
+#>   SMO iterations:  2972 (converged)
 #> 
 ```

@@ -211,10 +211,10 @@ K <- make_kernel("rbf", sigma = 1)
 
 fit <- psvr_mape(X, y, kernel = K, C = 10, eps = 5)
 predict(fit, X[1:3, , drop = FALSE])
-#> [1] 0.8068941 0.7370469 0.8548128
+#> [1] 0.8038250 0.7367085 0.8524370
 
 # Even-symmetric variant (Model 2): f(x) = f(-x).
 fit_sym <- psvr_mape(X, y, sym_type = "even", kernel = K, C = 10, eps = 5)
 predict(fit_sym, X[1:3, , drop = FALSE])
-#> [1] 0.8909758 0.7372706 0.5317936
+#> [1] 0.8906590 0.7375071 0.5318156
 ```
