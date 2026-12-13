@@ -178,8 +178,8 @@ psvr_cv <- function(splits, ...,
       if (length(common) > 0L) {
         pos_in_new <- match(common, row_ids_i)
         pos_in_old <- match(common, row_ids_prev)
-        alpha_init[pos_in_new]      <- fit_prev$alpha[pos_in_old]
-        alpha_star_init[pos_in_new] <- fit_prev$alpha_star[pos_in_old]
+        alpha_init[pos_in_new]      <- fit_prev[["alpha"]][pos_in_old]
+        alpha_star_init[pos_in_new] <- fit_prev[["alpha_star"]][pos_in_old]
       }
       warm_started <- TRUE
     } else {
@@ -221,8 +221,8 @@ psvr_cv <- function(splits, ...,
       r2    = if (ss_tot > 0) 1 - ss_res / ss_tot else NA_real_
     )
 
-    iter_count <- if (is.null(fit_i$iterations)) NA_integer_
-                  else as.integer(fit_i$iterations)
+    iter_i     <- fit_i[["iterations"]]   # [[ ]], never $: $ partial-matches (CLAUDE.md)
+    iter_count <- if (is.null(iter_i)) NA_integer_ else as.integer(iter_i)
 
     results[[i]] <- list(
       split_id     = i,
