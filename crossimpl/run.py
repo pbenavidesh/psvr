@@ -39,11 +39,11 @@ def load_r(d: Path):
                                 for c in meta["cases"]}
 
 
-def judge(cases, R, hyper):
+def judge(cases, R, hyper, path="functional"):
     rows, fails = [], []
     for c in cases:
-        row, f = ag.judge_case(c, R[c["id"]], hyper)
-        rows.append(row); fails += f
+        row, f = ag.judge_case(c, R[c["id"]], hyper, path=path)
+        rows.append(row); fails += [(f"[{path}] {x[0]}", *x[1:]) for x in f]
     return rows, fails
 
 
@@ -68,6 +68,13 @@ def main():
     prov, R = load_r(work)
     rows, fails = judge(cases, R, inp["hyper"])
     (work / "report.json").write_text(json.dumps(rows))
+    # THE USER PATH: the same 180 cases through MapeSVR / RmspeLSSVR.fit().predict(). judge_case asserts (hard) that
+    # the estimator is bit-identical to the functional layer, then applies the same judge, so the bounds are the same.
+    rows_e, fails_e = judge(cases, R, inp["hyper"], path="estimator")
+    (work / "report_estimator.json").write_text(json.dumps(rows_e))
+    fails += fails_e
+    print(f"estimator path: {len(rows_e)} cases judged, {len(fails_e)} violation(s); max LS use "
+          f"{max(r['use'] for r in rows_e if r['model'] == 'rmspe'):.3e}")
     ls = [r for r in rows if r["model"] == "rmspe"]
     sm = [r for r in rows if r["model"] == "mape"]
     smc = [r for r in sm if not str(r["tier"]).endswith("guarantee]")]

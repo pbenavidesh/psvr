@@ -1,7 +1,8 @@
 # Phase 2 constraints imposed by Phase 1
 
 Not a design. These are the facts about the Phase-1 binding that the Phase-2
-estimator must be built around, so that no blocker is discovered late. Target
+estimator had to be built around, so that no blocker is discovered late. (The estimator now exists: see
+"Estimator API"; `psvr_cv` does not.) Target
 for Python 0.1.0 is full parity with the R model surface, including
 `psvr_cv()`'s cross-fold warm start.
 
@@ -31,7 +32,7 @@ for Python 0.1.0 is full parity with the R model surface, including
 ## Where Omega is prepared: the functional layer (Part B, done)
 
 `smo_fit` still takes an Omega that is already final. The preparation Phase 1 deliberately left to
-Phase 2 is now ported as plain functions (underscore modules, not exported, no estimator):
+Phase 2 is now ported as plain functions (underscore modules, not exported; the estimators in `_estimators.py` compose them):
 
 | step | R source | Python | status vs R |
 |---|---|---|---|
@@ -109,15 +110,15 @@ pybind11 >= 2.13, CMake >= 3.18).
   1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
   2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
   floor versions really are the ones used): both build and pass the full suite
-  (**563 passed, 0 skipped** in each as of 2026-12-12, x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite).
+  (**1271 passed** in each as of 2026-12-12, x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite: **0 skipped at the floor, 10 skipped at the current versions**, the array-API items of scikit-learn 1.10 that need `SCIPY_ARRAY_API`. The earlier 563 / 568 became 568 + 523 scikit-learn items + 180 estimator parity cases; the same two environments also carry scikit-learn 1.6.0 / 1.10.0 and pandas 2.2.3 / 3.1.2).
   Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
   2026-10, so 3.11), and the oldest numpy that has wheels for every Python in
   the supported range up to 3.12 (1.26). SPEC 0 would set a higher floor; the
   binding uses only the basic ndarray API (no numpy headers at build time, no
-  C-API ABI coupling), so the lower floor costs nothing today. **Phase 2 will
-  likely raise the numpy floor** to whatever the pinned scikit-learn requires.
+  C-API ABI coupling), so the lower floor costs nothing today. The
+  estimator did NOT raise the numpy floor: scikit-learn 1.6.0 (its own floor here) needs only numpy >= 1.19.5.
 - Not covered: 32-bit x86 (x87 evaluation would void the determinism
   contract and the build does not add `-msse2 -mfpmath=sse`), MSVC
   (`/fp:precise` is set but unverified), clang, macOS, Windows, arm64.
@@ -228,6 +229,75 @@ feature the target names. **Why not B alone:** it silently drops `psvr_cv()`'s w
 parity target includes. What I have *not* measured: how much the warm start buys in Python on real folds
 (R's own note says block-k=4 dominates it, `psvr_cv.R:103-108`); if it is small, B alone may be the
 better 0.1.0 and the function can wait.
+
+## Estimator API (implemented, 2026-12-12): what was chosen, and what it constrains for `psvr_cv`
+
+Two estimators in `src/psvr/_estimators.py`, exported from `psvr`: **`MapeSVR`** (Models 1-2, epsilon-SVR with MAPE) and
+**`RmspeLSSVR`** (Models 3-4, LS-SVR with RMSPE); `sym_type` and `kernel` are parameters, as in R's two fitters.
+*Names:* CapWords with the loss in the name, in the pattern of scikit-learn's `SVR` / `NuSVR` / `KernelRidge`; `Mape` and
+`Rmspe` are R's own tokens (`psvr_mape`, `psvr_rmspe`), so the two ecosystems stay explainable against each other.
+No `PSVR` prefix (the package name is already the namespace) and no `Regressor` suffix (`SVR` already says it).
+
+| R (`psvr_mape` / `psvr_rmspe`) | Python | notes |
+|---|---|---|
+| `C`, `eps` | `C`, `epsilon` | **`epsilon` is a PERCENTAGE of `y_k`**, unlike scikit-learn's absolute `epsilon` |
+| `gamma` (LS-SVR Gamma) | **`Gamma`** | capitalised: scikit-learn's `gamma` is the RBF coefficient, a different quantity |
+| `make_kernel(type, sigma, degree, coef0)` | `kernel` in `rbf`/`linear`/`polynomial`, `sigma`, `degree`, `coef0` | RBF is `exp(-d^2 / 2 sigma^2)` as in R, NOT scikit-learn's `exp(-gamma d^2)`; `"poly"` is not an alias. Parameters of an unselected kernel are not validated |
+| `sym_type` | `sym_type` `"none"`/`"even"`/`"odd"` | same |
+| `tol`, `max_iter`, `block_k4_enabled`, `alpha_couple` | same names | `max_iter` default 100000 as in R |
+| `precondition` | `precondition` | `"auto"`/`"always"`/`"never"`/positive number, via the ported `.resolve_precondition` |
+| `solver = "osqp"`, `engine`, `warm_start_check`, `alpha_init`, `alpha_star_init`, `precomputed_Omega(_s)` | **not exposed** | osqp and the R engine have no Python counterpart; warm start and precomputed kernels belong to the `psvr_cv` design below |
+| *(no defaults; `C`, `eps`, `gamma`, `kernel` are required)* | `C=10`, `epsilon=5`, `Gamma=10`, `kernel="rbf"`, `sigma=1` | scikit-learn requires a no-argument constructor, so the defaults exist only here (R divergence). RBF because linear/polynomial SMO fits mostly do not converge at `rho_y >= 10` (`PSVR_STATUS.md` 18.4) |
+
+Other deliberate differences from R: at least **2 samples** (not an R rule; scikit-learn's `check_fit2d_1sample` accepts
+either a fit or a "1 sample" error, and a one-sample regression is degenerate); non-convergence is a
+`sklearn.exceptions.ConvergenceWarning` plus `converged_` / `n_iter_`; `fit` validates everything (`__init__` only stores);
+`X` is finite (the binding's rule, `Decision for Pablo` below), `y` finite and `> 0`, never coerced. The positive-target
+requirement is declared with `__sklearn_tags__().target_tags.positive_only = True` and enforced in `fit`.
+Fitted state: `dual_coef_` (R's `beta` for Model 1-2, `alpha` for Model 3-4; length N, zeros kept), `intercept_`,
+`X_fit_` (an owned copy), `n_features_in_`; Models 1-2 also `alpha_`, `alpha_star_`, `n_iter_`, `converged_`,
+`spectral_shift_`; Models 3-4 `precondition_applied_`. There is no `fitted_values_`: R's fitted values include the jitter
+and the Algorithm 2 shift and are not `predict(X)`; the parity judge takes them from the functional layer.
+
+**scikit-learn floor: `>= 1.6`** (declared dependency). `__sklearn_tags__` / `target_tags.positive_only` and
+`sklearn.utils.validation.validate_data` first exist in 1.6; before it the tag API is `_more_tags` and `validate_data` is a
+private method, so supporting both would be two code paths for a version range nobody can test here. 1.6.0 needs
+only `numpy >= 1.19.5`, so the numpy floor is NOT raised (`importlib.metadata.requires('scikit-learn')` in the floor env: `numpy>=1.19.5`, `scipy>=1.6.0`) (the "Phase 2 will likely raise the numpy floor" note above is
+resolved: it does not). `pandas` is a test-only dependency (`check_regressor_data_not_an_array`).
+
+**`check_estimator` does NOT pass for every default-constructed instance.** `RmspeLSSVR(sym_type="even")` and
+`RmspeLSSVR(sym_type="odd")` at their defaults (`Gamma = 10`) fail `check_regressors_train` (its `score(X, y) > 0.5`
+assertion; 3 items each, at scikit-learn 1.10.0 and at 1.6.0). Measured: both fail at `Gamma = 10` and pass at
+`Gamma >= 1e3`. **The mechanism is not established**: `MapeSVR` with the same symmetric RBF kernel passes at its defaults, so
+"a symmetric expansion cannot fit the data" is not the explanation; the default regularisation is simply too strong for that
+check's data in the symmetric LS-SVR. The default was not changed to make it pass (that would tune a default to a test).
+What passes, with `expected_failed_checks` empty and no `poor_score` tag: the full battery for **10 chosen configurations**
+(both estimators x none/even/odd with RBF, the two symmetric `RmspeLSSVR` built with `Gamma = 1e3`, plus linear and
+non-symmetric polynomial degree 2), at scikit-learn 1.10.0 (Python 3.13) and 1.6.0 (Python 3.11, numpy 1.26.4, scipy 1.11.4).
+Other points: no symmetric polynomial instance is in the battery because an even degree-2 kernel spans only even monomials and
+cannot fit the check's linear trend (a property of the model, Assumption 3); `check_array_api_input` is skipped at 1.10 (10
+items, `SCIPY_ARRAY_API` unset), the estimators do not claim array-API support.
+
+**What this API constrains for `psvr_cv` (it should not make it harder; these are the commitments):**
+1. **`fit(X, y)` stays plain.** There is no `sample_id`, `alpha_init`, `warm_start` or `groups` argument and none should be
+   added: sklearn's search tools will not forward them and `clone()` drops the state. The fold loop is a function that owns
+   the loop (Option A as a function, as recommended above), so nothing in the estimator has to change to host it.
+2. **The solve is separable from preparation.** `MapeSVR._fit_prepared(Omega, y, kw, alpha_init, alpha_star_init)` takes a
+   PREPARED Omega (jitter and, for Model 2, Algorithm 2 already applied) and optional already-projected duals; `fit` calls it
+   with neither, and a test pins that the cold call reproduces `fit` bit for bit and that a warm start from the solution
+   converges at once. It is private and sets attributes on `self`; a `psvr_cv` function should either use a throwaway
+   instance per fold or have the body lifted into a module function. Either is a refactor, not an API change.
+3. **Duals are kept apart and in training-row order** (`alpha_`, `alpha_star_`, never only `dual_coef_`), because the
+   cross-fold warm start maps them by sample id and then projects onto the new box `100 C / y_k`.
+4. **`fit` always rebuilds the kernel** and keeps no `Omega` (N^2 memory). Sharing one full-data kernel across folds and across
+   a `C`/`epsilon` grid, the saving that matters most when tuning, therefore cannot go through `fit`; it is another reason the
+   fold loop must be a function. **`kernel="precomputed"` (Option B / recommendation item 1) is NOT implemented.** It would be
+   additive (a fourth `kernel` value) but needs a decision this session did not take: for the symmetric models the user
+   would have to supply `Omega_s` and the rectangular `Ks(x_new, X_train)` in the same convention.
+5. **Non-convergence warns.** A fold loop will see one `ConvergenceWarning` per non-converged fold; `psvr_cv` should record
+   `converged_` per fold and suppress the warning itself, not rely on callers' filters.
+6. **`fit` copies `X`** (`X_fit_`, one O(Np) copy, so a caller mutating its array cannot change predictions); `X_fit_` rows
+   are the sample identity a fold map would use, so the sample-id to row map lives in `psvr_cv`, not in the estimator.
 
 ## Decision for Pablo: the validation asymmetry (do not inherit it silently)
 

@@ -63,6 +63,20 @@ def sym_kernel_matrix(kernel: dict, X, a) -> np.ndarray:
     return np.asfortranarray(0.5 * (Omega + a * Omega_neg))
 
 
+def cross_kernel_matrix(kernel: dict, Xnew, X, a=None) -> np.ndarray:
+    """``K(Xnew, X)``, or for ``a = +-1`` the prediction-side symmetrised form
+    ``0.5 * (K(Xnew, X) + a * K(Xnew, -X))`` (R's ``sym_kernel_vector``, one row per new point).
+
+    Same operation order as ``tests/agreement.py:cross_kernel``; the estimator's predictions are asserted
+    bit-identical to that function, so keep the two in step.
+    """
+    K = kernel_matrix(kernel, Xnew, X)
+    if a is None:
+        return K
+    a = _check_a(a)
+    return 0.5 * (K + a * kernel_matrix(kernel, Xnew, np.asfortranarray(-np.asarray(X))))
+
+
 def add_to_diagonal(M: np.ndarray, value) -> np.ndarray:
     """``diag(M) <- diag(M) + value`` in place (never builds an N x N diagonal)."""
     idx = np.arange(M.shape[0])
