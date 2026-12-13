@@ -38,5 +38,7 @@ jobs:
           ! unzip -l wheelhouse/*.whl | grep -q crossimpl
       - name: R-vs-Python agreement (writes nothing committed; --write-fixture is run by hand)
         run: python crossimpl/run.py --work "$RUNNER_TEMP/crossimpl"
+      - name: Fixture inputs do not depend on the BLAS kernel (forced OPENBLAS_CORETYPE, byte-identical)
+        run: python -m pytest python/tests/test_cross_inputs_blas_free.py -v
       - name: Committed cross fixture is not stale
         run: python crossimpl/check_fixture.py

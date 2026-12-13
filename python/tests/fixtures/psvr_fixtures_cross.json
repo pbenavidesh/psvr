@@ -3,11 +3,11 @@
 "generator": "crossimpl/run.py (inputs: crossimpl/cases.py; R side: crossimpl/fit_r.R)",
 "r_version": "R version 4.5.2 (2025-10-31)",
 "psvr_version": "0.1.0",
-"psvr_git_sha": "c5f5e64",
+"psvr_git_sha": "c174069",
 "lapack": "/usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1",
 "blas": "/usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.1",
 "platform": "x86_64-pc-linux-gnu",
-"generated_utc": "2026-12-13 03:19:34 UTC",
+"generated_utc": "2026-12-13 03:58:33 UTC",
 "bin_bytes": 347040
 },
 "inputs": {
@@ -6397,7 +6397,7 @@
 "n": 80
 },
 "converged": true,
-"iterations": 293190
+"iterations": 296572
 },
 {
 "id": "mape-none-linear-rho1.5-s0",
@@ -7047,7 +7047,7 @@
 "n": 80
 },
 "converged": true,
-"iterations": 32512
+"iterations": 32671
 },
 {
 "id": "mape-even-rbf-rho1000-s0",
@@ -7072,7 +7072,7 @@
 "n": 80
 },
 "converged": true,
-"iterations": 57589
+"iterations": 50426
 },
 {
 "id": "mape-even-rbf-rho1000-s1",
@@ -7122,7 +7122,7 @@
 "n": 80
 },
 "converged": true,
-"iterations": 50595
+"iterations": 52182
 },
 {
 "id": "mape-even-rbf-rho4900-s1",
@@ -7147,7 +7147,7 @@
 "n": 80
 },
 "converged": true,
-"iterations": 499787
+"iterations": 498924
 },
 {
 "id": "mape-even-linear-rho1.5-s0",
