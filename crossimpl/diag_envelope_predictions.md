@@ -88,3 +88,12 @@ solver output bit-identical to the local netlib run (Python is unaffected by R's
 - hash = `4b339072...`: laptop-to-runner jump is the BLAS, pinned byte for byte; R version, CPU and compiler are excluded.
 - any other hash: the BLAS alone does not account for it; R version or compiler (or something else not listed) is
   implicated; the remaining open set is stated as a set, not narrowed to one.
+
+## Round 2, addendum written after the primary result and BEFORE the two follow-up runs
+Primary result (see PSVR_STATUS section 24 addendum / results below): hash `f6f4b41f...`, not the runner's. Two follow-ups:
+1. **Repeat of the identical Haswell command** (determinism control). Predict: identical `r_out.bin` hash, 298836 iterations. P = 0.97.
+   If it differs, the single draw above is not a measurement and nothing below it may be interpreted.
+2. **Same local setup, `OPENBLAS_CORETYPE=Nehalem`** (not asked for; one extra datum on whether a non-FMA kernel travels
+   from the EPYC runner to the laptop). Predict: hash = runner's Nehalem `abbba2f9...`, R iterations 266914. P = 0.5
+   (Haswell failed to travel, so CPU/R-version/compiler are live; non-FMA SSE kernels are the more portable case, but
+   the remaining differences act on both). Not predictable: use, beyond "= 4.3218 iff the hash matches".
