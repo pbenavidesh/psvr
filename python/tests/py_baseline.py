@@ -17,8 +17,13 @@ TWO CHANNELS, TWO ASSERTIONS (PSVR_STATUS.md 22.2.2). What is stored splits by w
     non-Haswell core (`test_smo_channel_alien_core`), so that a
     BLAS or LAPACK call introduced into the solver path (a numpy `@`, a scipy.linalg call) is exposed instead of
     absorbed by a pin. The unpinned gate alone exposes a new dependency only where the interpreter's own default core
-    differs from the baseline's (Haswell): measured, 78/90 fail at the floor env (Prescott), 0/90 at the current env
-    (Haswell). The alien-core gate removes that dependence on the host; see 22.2.2.
+    differs from the baseline's (Haswell): with a deliberately injected BLAS multiply it differed in 78 of the 90 cases at
+    the floor env (Prescott) and in none at the current env (Haswell). The alien-core gate removes that dependence on
+    the host. SCOPE, NOT TO BE OVER-READ: (1) it demonstrates detection through NEHALEM specifically, not through alien
+    cores in general (requested Prescott loads Katmai and differs; requested Zen loads Haswell and does not); (2) 10 of the
+    90 cases (mape-even-linear-*, Omega_s exactly diagonal) cannot exhibit a cross-kernel difference by construction, and
+    19 of 90 show no fitted/pred difference between Nehalem and Haswell, so the gate is not shown live on those; (3) 78 is
+    a count from one corruption, not a detector sensitivity. See python/DESIGN.md and PSVR_STATUS.md 22.2.2.
   * BLAS CHANNEL (Models 1-2 `fitted`/`pred`; ALL of Models 3-4): numpy `@` and LAPACK, NOT reproducible across cores:
     70-90 of 90 cases differ between Haswell and either Nehalem or the floor env's default (Prescott: OpenBLAS
     0.3.21/0.3.23 does not recognise a Raptor Lake CPU). Asserted in a CHILD interpreter pinned to

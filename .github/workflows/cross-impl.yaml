@@ -36,6 +36,16 @@ jobs:
           ! tar tzf psvr_*.tar.gz | grep -q crossimpl
           python -m pip wheel ./python --no-deps -w wheelhouse
           ! unzip -l wheelhouse/*.whl | grep -q crossimpl
+      # PLATFORM, RECORDED BEFORE THE COMPARISON. The fault this job exists to catch was an OpenBLAS fault (R's trajectory
+      # depends on the BLAS kernel, PSVR_STATUS.md 22.2 / 24). A green result on an unrecorded core does not establish that
+      # the job exercised the failing condition. A number without its platform is not a number. Every value is printed;
+      # one that cannot be read prints its error text. The Python-side core is READ BACK by threadpoolctl (not an env echo)
+      # and run.py prints the same readback again from the very process that runs the comparison.
+      - name: Platform, recorded (CPU, OpenBLAS version and core actually loaded, env, glibc, gcc, R)
+        run: |
+          python crossimpl/platform_report.py > platform.md   # no pipe: a crash of the script fails the step (bash -e)
+          cat platform.md
+          cat platform.md >> "$GITHUB_STEP_SUMMARY"
       - name: R-vs-Python agreement (writes nothing committed; --write-fixture is run by hand)
         run: python crossimpl/run.py --work "$RUNNER_TEMP/crossimpl"
       # `if: always()` on the two fixture steps: a red agreement gate must not hide whether the fixture is stale or

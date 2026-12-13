@@ -5,8 +5,8 @@ PSVR_STATUS.md 22.2.2). Bit-identity, no R, no tolerance. See py_baseline.py for
 Two assertions, split by what the bits depend on (py_baseline.py, PSVR_STATUS.md 22.2.2):
   * test_smo_channel_unpinned: alpha, alpha*, b, converged, iterations of the MAPE cases, in THIS interpreter, whatever
     BLAS core it loaded. Catches a BLAS dependency appearing in the solver path (where the core differs from Haswell).
-  * test_smo_channel_alien_core: the same SMO components in a child forced to Nehalem, so the check does not depend on
-    the host's default core (the unpinned gate alone is blind where that core is Haswell: measured, 22.2.2).
+  * test_smo_channel_alien_core: the same SMO components in a child forced to Nehalem (detection through Nehalem
+    specifically, not alien cores in general; python/DESIGN.md), so the check does not depend on the host's default core (the unpinned gate alone is blind where that core is Haswell: measured, 22.2.2).
   * test_blas_channel_pinned: fitted/pred of the MAPE cases and everything of the RMSPE cases, in a child pinned to
     OPENBLAS_CORETYPE=Haswell (py_baseline.run_pinned).
 Off its tier each SKIPS with its reason rather than inventing a tolerance. Regenerate only by hand:

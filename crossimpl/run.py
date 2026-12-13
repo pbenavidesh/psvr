@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT / "python" / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agreement as ag  # noqa: E402
 import cases as cs  # noqa: E402
+import platform_report  # noqa: E402
 
 
 def load_r(d: Path):
@@ -60,6 +61,7 @@ def main():
     ap.add_argument("--write-fixture", action="store_true")
     ap.add_argument("--skip-r", action="store_true", help="reuse r_out.* already in --work (local iteration only; CI never passes it)")
     a = ap.parse_args()
+    platform_report.report_python()   # the platform of THIS process, printed before any comparison (PSVR_STATUS.md 22.2.2)
     work = Path(a.work) if a.work else Path(tempfile.mkdtemp(prefix="crossimpl_"))
     if not a.skip_r:
         if shutil.which("Rscript") is None:
