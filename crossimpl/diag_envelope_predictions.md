@@ -128,3 +128,67 @@ runner 282475. Likewise Nehalem: laptop 296572, runner 266914. What differs betw
 R 4.5.2 vs 4.6.2; the compiler and flags psvr.so was built with (local: gcc 15.2.0 with Ubuntu R's CXXFLAGS; the runner's compiler and R CXXFLAGS are
 NOT recorded by `diag_envelope.py`); the CPU (i7-13700H vs EPYC 9V74) acting through anything the coretype override does not fix; glibc patch level
 (2.43-2ubuntu2.8 vs .7); anything else not on this list. None of these was varied here.
+
+---
+
+# Third round (2026-12-13, written BEFORE any fit): trajectory divergence (Task 2) and the exponent (Task 3)
+
+Diagnosis and analysis only. No shipped file, gate, envelope or fixture is touched. Two new files only: `crossimpl/diag_trajectory_fit.py`
+and its output `crossimpl/diag_trajectory_fit.md`.
+
+## What I have already seen (so the predictions are not read as blind)
+* §24 five single draws for the failing case (|d iter| vs `use`), and Task 1's result: in the local OpenBLAS-Haswell cell the focus case
+  has iter_R = iter_py = 298836 yet R's bits differ from Python's (max 7.2e6 ULP, ~1e-11 of scale); the zero/free/at-bound pattern of alpha
+  and alpha* is identical (the path is the same, the arithmetic is not).
+* The marginal of `spread_pred` for converged MAPE cases with d iter = 0: median 2.4e-12, max 4.8e-2, and the max is **polynomial rho 1.5**
+  (two cases, identical in every cell at 22 and 25 iterations): a direct counterexample to "spread is a function of trajectory distance
+  alone" for the polynomial kernel. 138 of 752 rows have `spread_pred` exactly 0.
+* NOT seen: any cross-tab or fit of `spread_pred` against |d iter| for d > 0, and nothing of Task 3 beyond the printed `task2_rho_sweep.md`
+  tables (so my Task-3 numbers below are anchored on those printed maxima, not blind).
+
+## Design, fixed now
+**Unit of analysis.** 16 JSONs collapse to 9 distinct (inputs sha, r_out sha) environments; duplicates (runner Haswell/Zen/unset-on-EPYC,
+local netlib unset/Nehalem/control, the Haswell repeat, pre-regen local unset/Nehalem, runner pre-regen Haswell/Zen) carry no information and are
+dropped. Rows = case x environment.
+**Sample A (primary): RBF, converged on both sides** (29 cases/env; 28 or 29 in some). This is the envelope's own domain: the gate declares an
+envelope for RBF only (linear/polynomial converged cases are G1-only), and the calibration was RBF only. **Sample B: all 47 converged MAPE** (the brief's
+sample), with kernel dummies, reported second. The brief's "the envelope governs roughly half the MAPE suite" is checked in Task 4(a) against the
+tier labels: 29/90, not 47/90.
+**Zeros.** `spread_pred == 0` rows are dropped from the log fit and counted per sample; sensitivity: floor at 1e-16. Dropping them removes the cleanest
+d = 0 evidence, so it biases c *down*; I state that rather than hide it.
+**Dependence.** The same case recurs in every environment and Python's side is fixed, so rows are NOT independent. Inference by **cluster bootstrap over
+cases** (B = 5000; 29 clusters is too few for a sandwich t-interval to be trusted). Naive OLS CIs are not reported as inference.
+**Models.** (M1) log(spread) ~ a + b log(rho) + c log(1+|d|), the brief's form. (M2) the same on d > 0 rows only (dose-response inside the diverged mode).
+(M3) M1 + 1[d>0] (the step). (M4) M1 with signed d (R stopped early vs late), because for the failing case R < Python in all four non-zero points so |d| and
+"R stopped early" are confounded there. Variance share: LMG (average over the two orderings) of R^2 for the two terms in M1.
+**Verdict rule fixed in advance.** "`use` is a function of trajectory divergence with rho only an amplifier" is SUPPORTED as a dose-response only if
+in M2 the cluster-bootstrap CI of c excludes 0 and is positive AND the log(1+|d|) LMG share exceeds log(rho)'s. If M1's c is large but M2's c includes 0,
+the data support a TWO-MODE (switch) statement, not a function of the size of d. Reported either way.
+
+## Predictions, Task 2 (sample A, zeros dropped)
+| quantity | prediction | reasoning |
+|---|---|---|
+| M1 c | **3** (plausible 1.5-5) | Spread is bimodal: ~1e-11 when the trajectory coincides, ~1e-2 when it does not; a gap of ~20 nats. log(1+d) is 0 on the first mode and ~6-9 on most of the second, so c ~ 20/7. It measures the gap, not a slope. |
+| M1 b | **0.4** (plausible 0.1-0.8) | Conditional on c; d > 0 is likelier at large rho (longer runs), so part of rho's marginal effect is absorbed by c. Below the 0.5 of §17.2. |
+| LMG share | log(1+d) ~ **70 %**, log(rho) ~ **15 %** of explained variance; R^2 of M1 ~ **0.75** | the step dominates. |
+| M2 c (d > 0 only) | **0.2**, CI **includes 0** (P ~ 0.65) | inside the diverged mode the spread is a distance between two tol-stopped points, set by tol and rho, not by how many iterations apart they stopped. |
+| M2 b | **0.5** | same as the sweep's dist_opt exponent. |
+| verdict | **two-mode (switch), not dose-response** (P ~ 0.6) | |
+| sample B | c lower than A (~2) and kernel dummies large, because polynomial rho 1.5 has d = 0 with spread ~ 1e-2. | |
+| M4 (signed) | cannot be separated for the failing case; in the pool, sign coefficient CI includes 0 (P ~ 0.6) | |
+**Falsifiers.** M2 c > 0.5 with a CI excluding 0 would say the brief's hypothesis (monotone dose-response) is right and mine is wrong. M1 b > 0.8 or
+log(rho) share > log(1+d) share would say rho is not merely an amplifier.
+
+## Predictions, Task 3 (calibration data = `python/results/task2_rho_sweep.json`, rho >= 3 subset)
+Identification done before predicting (this is not a fit): the 324 cells are rho in {3,...,3e4} x 12 seeds x tol in {1e-2,1e-3,1e-4}; max
+spread_fit/(tol sqrt(rho)) over them = **10.174** (at rho 300, tol 1e-4, seed 4), i.e. the "10.2". Not regenerated.
+Regress log(spread_fit/tol) on log(rho), cluster by (rho, seed) (same problem at three tols), **unconditional** and **trajectory-changed pairs only**
+(`it_changed`), plus the slope of the per-rho maximum (the envelope bounds a maximum).
+| quantity | prediction |
+|---|---|
+| slope, changed-only | **0.6** (0.5-0.7); P(0.5 inside the 95 % CI) ~ **0.45** |
+| slope, unconditional | **0.9** or more, driven by the fraction of changed pairs rising with rho (a mixture effect, not an exponent) |
+| slope of per-rho max (ratio form) | ratio max/(tol sqrt rho) rises from ~2 at rho 10 to ~7-10 at rho >= 300 and is flat after; so over [3, 3e4] the max-slope is > 0.5 but the shape is a plateau, not a power law |
+| consequence | if so, "wrong exponent" is only *partly* right: the sqrt form under-covers at low rho in ratio terms (ratio ~2) and over-covers nowhere; the failure at rho 4900 is NOT extrapolation (4900 lies inside [3, 3e4]). The data are from perturbed-Omega pairs of ONE solver, not R-vs-Python pairs: a different distribution from the one the gate judges. |
+**Falsifier.** changed-only slope CI entirely above 0.5 -> exponent wrong inside the calibration itself; CI containing 0.5 -> the calibration data
+cannot reject sqrt, and the failure comes from the sample (one machine, one solver) not the exponent.
