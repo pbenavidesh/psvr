@@ -65,6 +65,13 @@ def platform_block(child_blas):
         pinned_env=pb.PIN_ENV, blas_loaded_by_child=[list(x) for x in child_blas])
 
 
+SCOPE = (
+    "Bit-identity of this baseline is established ACROSS MACHINES AT A FIXED TOOLCHAIN, not across toolchains: it was "
+    "reproduced on the generating laptop (i7-13700H) and on a GitHub-hosted runner (Xeon 6975P-C, run 49150934015), and both "
+    "used gcc 15.2.0 and glibc 2.43. It is NOT established for a different gcc or glibc, which is the likeliest thing to move "
+    "exp/pow in the kernel evaluation and with it the SMO trajectory. Do not read 'bit-identical on CI' as toolchain-independent.")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--allow-dirty", action="store_true")
@@ -97,6 +104,7 @@ def main():
     meta["provenance"] = dict(
         generator="crossimpl/write_py_baseline.py (functional layer: python/tests/agreement.py fit_predict)",
         what="Python's OWN outputs for the 180 cross cases; a regression baseline, not agreement with R",
+        scope=SCOPE,
         python_psvr_git_sha=sh("git", "rev-parse", "HEAD"), python_tree_dirty=bool(dirty_paths),
         r_psvr_git_sha=rprov.get("psvr_git_sha"), r_psvr_version=rprov.get("psvr_version"),
         inputs=dict(file="psvr_fixtures_cross.in.bin", sha256=hashlib.sha256(inbin).hexdigest(), n_cases=len(cases)),

@@ -21,8 +21,10 @@ import os
 import sys
 import xml.etree.ElementTree as ET
 
-# The baseline gates and the minimum number of tests each must have RUN (= passed). 90 MAPE cases, 180 cases.
-GATES = {"test_smo_channel_unpinned": 90, "test_smo_channel_alien_core": 90, "test_blas_channel_pinned": 180}
+# The baseline gates and the minimum number of tests each must have RUN (= passed). 90 MAPE cases, 180 cases; the one
+# liveness test of the alien-core gate (loaded core read back, BLAS components differ from Haswell).
+GATES = {"test_smo_channel_unpinned": 90, "test_smo_channel_alien_core": 90, "test_alien_core_gate_is_not_vacuous": 1,
+         "test_blas_channel_pinned": 180}
 FILE = "test_py_baseline"
 
 

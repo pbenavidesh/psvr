@@ -3971,6 +3971,7 @@
 "provenance": {
 "generator": "crossimpl/write_py_baseline.py (functional layer: python/tests/agreement.py fit_predict)",
 "what": "Python's OWN outputs for the 180 cross cases; a regression baseline, not agreement with R",
+"scope": "Bit-identity of this baseline is established ACROSS MACHINES AT A FIXED TOOLCHAIN, not across toolchains: it was reproduced on the generating laptop (i7-13700H) and on a GitHub-hosted runner (Xeon 6975P-C, run 49150934015), and both used gcc 15.2.0 and glibc 2.43. It is NOT established for a different gcc or glibc, which is the likeliest thing to move exp/pow in the kernel evaluation and with it the SMO trajectory. Do not read 'bit-identical on CI' as toolchain-independent.",
 "python_psvr_git_sha": "3f2e2baa17a2d420150094e3e613ccc867e84cb2",
 "python_tree_dirty": false,
 "r_psvr_git_sha": "b2b0b8a",
