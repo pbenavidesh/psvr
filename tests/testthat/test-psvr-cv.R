@@ -43,32 +43,135 @@ test_that("psvr_cv() cold-start returns a tibble with seven expected columns", {
 
 # ---- 2. Warm-start reduces iterations on fold >= 2 ------------------------
 
-test_that("psvr_cv() warm-start reduces SMO iterations on later folds", {
+# Diagnostics printed with a failing assertion (testthat `info =`). A summed
+# iteration count collapses five folds into one number and cannot say whether
+# one fold explodes or all of them drift, so the per-fold counts, the
+# projection residual of the carried-over start, the BLAS and the CPU come
+# with the failure. (CI evidence: on the ubuntu/OpenBLAS jobs the warm sum is
+# ~1.17x cold, locally ~0.92x; the cold sum agrees to 0.3%.)
+.cv_cpu_model <- function() {
+  out <- tryCatch({
+    if (file.exists("/proc/cpuinfo")) {
+      l <- grep("^model name", readLines("/proc/cpuinfo", n = 200L), value = TRUE)
+      if (length(l)) sub("^model name[ \t]*:[ \t]*", "", l[[1L]]) else "unknown"
+    } else if (identical(.Platform$OS.type, "windows")) {
+      Sys.getenv("PROCESSOR_IDENTIFIER", "unknown")
+    } else {
+      trimws(system("sysctl -n machdep.cpu.brand_string", intern = TRUE)[1L])
+    }
+  }, error = function(e) "unknown", warning = function(w) "unknown")
+  if (is.na(out) || !nzchar(out)) "unknown" else out
+}
+
+.cv_diag <- function(iter_warm, iter_cold, resid, boxviol, eq_tol) {
+  si <- utils::sessionInfo()
+  paste0(
+    "per-fold SMO iterations (fold 1 is cold in both runs):\n",
+    "  warm: ", paste(iter_warm, collapse = " "), "\n",
+    "  cold: ", paste(iter_cold, collapse = " "), "\n",
+    "  warm/cold per fold: ",
+    paste(sprintf("%.2f", iter_warm / iter_cold), collapse = " "), "\n",
+    "projection of the carried start, folds 2..K:\n",
+    "  equality residual |sum(alpha - alpha*)|: ",
+    paste(sprintf("%.2e", resid), collapse = " "), "  (tolerance ", sprintf("%.2e", eq_tol), ")\n",
+    "  max box violation: ", paste(sprintf("%.2e", boxviol), collapse = " "), "\n",
+    "BLAS:   ", paste(si[["BLAS"]], collapse = ""), "\n",
+    "LAPACK: ", paste(si[["LAPACK"]], collapse = ""), "\n",
+    "CPU:    ", .cv_cpu_model(), "\n",
+    "R:      ", R.version.string, " on ", R.version[["platform"]])
+}
+
+test_that("psvr_cv() warm-start is correct, feasible, and does not cost iterations", {
   skip_if_no_rsample()
   d     <- make_fixture()
   folds <- rsample::vfold_cv(d, v = 5L)
+  kern  <- make_kernel("rbf", sigma = 1)
+  C <- 10; eps <- 5
+  xv <- c("x1", "x2", "x3")
 
-  res_warm <- psvr_cv(folds, X_var = c("x1", "x2", "x3"), y_var = "y",
-                      kernel = make_kernel("rbf", sigma = 1),
-                      C = 10, eps = 5,
-                      warm_start = TRUE)
-  res_cold <- psvr_cv(folds, X_var = c("x1", "x2", "x3"), y_var = "y",
-                      kernel = make_kernel("rbf", sigma = 1),
-                      C = 10, eps = 5,
-                      warm_start = FALSE)
+  res_warm <- psvr_cv(folds, X_var = xv, y_var = "y", kernel = kern,
+                      C = C, eps = eps, warm_start = TRUE)
+  res_cold <- psvr_cv(folds, X_var = xv, y_var = "y", kernel = kern,
+                      C = C, eps = eps, warm_start = FALSE)
 
-  # Sum iterations across folds 2..K.
-  # F7 interaction: with block_k4_enabled = TRUE by default, cold-start
-  # iter counts drop by ~50% (T7 dominates), which compresses the F5
-  # warm-start headroom. The strict `warm < cold` invariant from F5 no
-  # longer holds; observed regression is ~3% on this fixture. We loosen
-  # the assertion to a 10% tolerance band and document the interaction
-  # for paper TODO #10. For pure-F5 warm-start behavior, the user can
-  # set block_k4_enabled = FALSE.
-  sum_warm <- sum(res_warm$iter_count[-1L])
-  sum_cold <- sum(res_cold$iter_count[-1L])
-  expect_lte(sum_warm, sum_cold * 1.10,
-             label = "F5+F7 interaction: warm-start gain compressed when block-k=4 active (Theorem 5 and Theorem 7 do not compose multiplicatively in CV; T7 dominates and small warm-start perturbation cost remains). See paper TODO #10 for details.")
+  K <- nrow(res_warm)
+  iter_warm <- res_warm[["iter_count"]]
+  iter_cold <- res_cold[["iter_count"]]
+
+  # Re-derive the projected start that fold i received (carried-over duals of
+  # fold i-1 on the common rows, through Algorithm 1) and measure it.
+  resid <- boxviol <- numeric(K - 1L)
+  eq_tol <- 0
+  for (i in 2:K) {
+    ids  <- folds$splits[[i]]$in_id
+    prev <- folds$splits[[i - 1L]]$in_id
+    y_i  <- rsample::analysis(folds$splits[[i]])[["y"]]
+    common <- intersect(prev, ids)
+    a0 <- s0 <- numeric(length(ids))
+    a0[match(common, ids)] <- res_warm$fit[[i - 1L]][["alpha"]][match(common, prev)]
+    s0[match(common, ids)] <- res_warm$fit[[i - 1L]][["alpha_star"]][match(common, prev)]
+    C_k <- 100 * C / y_i
+    ws  <- .warm_start_init(a0, s0, length(y_i), C_k)
+    resid[i - 1L]   <- abs(sum(ws[["alpha"]] - ws[["alpha_star"]]))
+    boxviol[i - 1L] <- max(0, ws[["alpha"]] - C_k, -ws[["alpha"]],
+                           ws[["alpha_star"]] - C_k, -ws[["alpha_star"]])
+    eq_tol <- max(eq_tol, 1e-9 * max(C_k))
+  }
+  diag_txt <- .cv_diag(iter_warm, iter_cold, resid, boxviol, eq_tol)
+
+  # (a) Both runs converged on every fold.
+  conv <- function(res) vapply(res$fit, function(f) isTRUE(f[["converged"]]), logical(1L))
+  expect_true(all(conv(res_warm)), info = diag_txt)
+  expect_true(all(conv(res_cold)), info = diag_txt)
+
+  # (b) The projected start is feasible: equality to 1e-9 * max(C_k) (the
+  # tolerance .warm_start_init itself enforces; measured ~1e-13 here) and the
+  # per-sample box exactly.
+  expect_lte(max(resid), eq_tol, label = "warm-start equality residual")
+  expect_lte(max(boxviol), 0, label = "warm-start box violation")
+
+  # (c) Warm and cold land at the same solution to within the solver's
+  # tolerance ball. Dual objective f = 1/2 b'Ob - y'b + (eps/100) y'(a + a*),
+  # b = a - a* (its gradient reproduces tau_alpha / tau_alphastar in
+  # smo_solve.R). Measured locally: max relative objective gap 6e-6, max
+  # prediction gap 6.4e-3 * mean(y). Bounds are ~16x and ~4x those, and sit
+  # well below the 2e-1 divergence of a fit that did not converge
+  # (helper-fp-tiers.R, PSVR_MARGINAL_TOL).
+  obj_gap <- pred_gap <- numeric(K)
+  for (i in seq_len(K)) {
+    sp <- folds$splits[[i]]
+    X_i <- as.matrix(rsample::analysis(sp)[, xv, drop = FALSE])
+    y_i <- rsample::analysis(sp)[["y"]]
+    X_t <- as.matrix(rsample::assessment(sp)[, xv, drop = FALSE])
+    O   <- kernel_matrix(kern, X_i)
+    dual <- function(f) {
+      b <- f[["alpha"]] - f[["alpha_star"]]
+      0.5 * sum(b * (O %*% b)) - sum(y_i * b) +
+        (eps / 100) * sum(y_i * (f[["alpha"]] + f[["alpha_star"]]))
+    }
+    fw <- res_warm$fit[[i]]; fc <- res_cold$fit[[i]]
+    obj_gap[i]  <- abs(dual(fw) - dual(fc)) / abs(dual(fc))
+    pred_gap[i] <- max(abs(predict(fw, X_t) - predict(fc, X_t))) / mean(y_i)
+  }
+  expect_lte(max(obj_gap),  1e-4,
+             label = sprintf("max relative dual-objective gap warm vs cold (%.2e)", max(obj_gap)))
+  expect_lte(max(pred_gap), 2.5e-2,
+             label = sprintf("max prediction gap / mean(y), warm vs cold (%.2e)", max(pred_gap)))
+
+  # (d) Warm starting must not make later folds materially more expensive.
+  # This is the ONLY assertion that can detect "warm starting is not
+  # helping". Band kept at 1.10: F7 (block-k=4, default on) compresses the
+  # F5 headroom, locally warm/cold = 0.92, and no derivation of a wider
+  # number exists -- widening it would hide exactly the CI signal (1.17).
+  # Thresholds here predate the corrected projection; see PSVR_STATUS.md 11.5.
+  sum_warm <- sum(iter_warm[-1L])
+  sum_cold <- sum(iter_cold[-1L])
+  expect(sum_warm <= sum_cold * 1.10,
+         sprintf(paste0("F5+F7 interaction: warm-start gain compressed when block-k=4 active ",
+                        "(Theorem 5 and Theorem 7 do not compose multiplicatively in CV; T7 dominates ",
+                        "and small warm-start perturbation cost remains). See paper TODO #10.\n",
+                        "warm sum over folds 2..K = %d, cold = %d, ratio %.3f > 1.10.\n%s"),
+                 as.integer(sum_warm), as.integer(sum_cold), sum_warm / sum_cold, diag_txt))
   # warm_started flag set correctly.
   expect_false(res_warm$warm_started[1L])
   expect_true(all(res_warm$warm_started[-1L]))
