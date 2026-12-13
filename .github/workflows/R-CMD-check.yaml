@@ -84,3 +84,17 @@ jobs:
           # repo itself and cannot change under us if the action's default does.
           args: 'c("--no-manual", "--as-cran")'
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
+
+      # One line per platform: the largest polynomial-parity deviation observed and its bound
+      # (tests/testthat/teardown-poly-report.R). A PASSING `R CMD check` prints no test output, so the line is read
+      # back from testthat.Rout here. Only the strict (NOT_CRAN=true) job runs those tests; elsewhere this prints nothing.
+      - name: Poly parity headroom
+        if: always()
+        shell: bash
+        run: |
+          for f in check/psvr.Rcheck/tests/testthat.Rout check/psvr.Rcheck/tests/testthat.Rout.fail; do
+            if [ -f "$f" ]; then
+              line=$(grep -h "poly parity headroom" "$f" || true)
+              if [ -n "$line" ]; then echo "$line"; echo "::notice title=poly parity headroom::$line"; fi
+            fi
+          done

@@ -38,7 +38,11 @@ jobs:
           ! unzip -l wheelhouse/*.whl | grep -q crossimpl
       - name: R-vs-Python agreement (writes nothing committed; --write-fixture is run by hand)
         run: python crossimpl/run.py --work "$RUNNER_TEMP/crossimpl"
+      # `if: always()` on the two fixture steps: a red agreement gate must not hide whether the fixture is stale or
+      # whether its inputs depend on the CPU. The job is still red; this only keeps those two results visible.
       - name: Fixture inputs do not depend on the BLAS kernel (forced OPENBLAS_CORETYPE, byte-identical)
+        if: always()
         run: python -m pytest python/tests/test_cross_inputs_blas_free.py -v
       - name: Committed cross fixture is not stale
+        if: always()
         run: python crossimpl/check_fixture.py
