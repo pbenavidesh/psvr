@@ -45,7 +45,7 @@ def test_python_agrees_with_committed_r(i, report):
     assert ref["id"] == c["id"]
     row, fails = ag.judge_case(c, ref, HYPER)
     report("cross-implementation (committed R output)", case=c["id"], tier=row["tier"], use=row.get("use"),
-           spread_pred=row["spread_pred"], dMAPE_test_pp=abs(row["mape_test_py"] - row["mape_test_R"]))
+           use_fit=row.get("use_fit"), spread_pred_REPORTED=row["spread_pred"], dMAPE_test_pp=abs(row["mape_test_py"] - row["mape_test_R"]))
     assert not fails, fails
 
 
@@ -57,3 +57,31 @@ def test_cross_fixture_inventory():
     conv = [bool(e["converged"]) for e, c in zip(META["r_out"], META["inputs"]["cases"]) if c["model"] == "mape"]
     print(f"\nSMO cases converged in R: {sum(conv)}/{len(conv)}  (the rest are outside the guarantee)")
     assert sum(conv) >= 40
+
+
+# ---- G2 scope (fix/g2-scope): the envelope is asserted on the training fit only; the held-out term is reported ----
+_CASE_ID = "mape-none-rbf-rho4900-s1"     # converged on both sides in the committed fixture; the case that exposed the scope
+
+
+def test_g2_envelope_ignores_heldout_term():
+    """Corrupting R's HELD-OUT predictions by a huge amount leaves the verdict unchanged and is visible in the
+    reported spread_pred; the asserted use_fit does not move."""
+    i = IDS.index(_CASE_ID)
+    c, ref = _case(i), _ref(i)
+    row0, fails0 = ag.judge_case(c, ref, HYPER)
+    assert not fails0 and row0["tier"].startswith("SMO") and np.isfinite(row0["use_fit"]) and "use" not in row0
+    bad = dict(ref, pred=ref["pred"] + 1e3)
+    row1, fails1 = ag.judge_case(c, bad, HYPER)
+    assert not fails1, fails1
+    assert row1["use_fit"] == row0["use_fit"]
+    assert row1["spread_pred"] > 100 * row0["spread_pred"] and row1["spread_pred"] / row1["envelope"] > 1
+
+
+def test_g2_envelope_still_asserted_on_training_fit():
+    """The same size of corruption on R's TRAINING fitted values is a violation: the envelope is still a gate."""
+    i = IDS.index(_CASE_ID)
+    c, ref = _case(i), _ref(i)
+    bad = dict(ref, fitted=ref["fitted"] + 1e3)
+    row, fails = ag.judge_case(c, bad, HYPER)
+    assert row["use_fit"] > 1
+    assert any("SMO envelope exceeded on the training fit" in f[1] for f in fails), fails

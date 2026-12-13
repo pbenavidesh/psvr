@@ -15,6 +15,10 @@ from bounds import lu_forward_bound, spec_kernel_bound, spec_sym_bound
 from psvr._kernels import (JITTER, kernel_matrix, prepare_omega_m1, prepare_omega_m2, sym_kernel_matrix)
 from psvr._lssvr import assemble_bordered_system, resolve_precondition, solve_bordered
 
+# SCOPE (fix/g2-scope; PSVR_STATUS.md 22.2, 24.9.1): this envelope is a statement about the FITTED VALUES ON THE
+# TRAINING SAMPLES (`spread_fit`, the quantity it was calibrated on). It is asserted on that term only. The held-out
+# term `spread_pred` is REPORTED and never judged against it: no envelope was ever declared or calibrated for
+# held-out predictions under Models 1-2 (CROSS_IMPL.md says so for Models 3-4 only).
 # Envelope for the MAPE-SVR (SMO) models, calibrated on python/scripts/task2_rho_sweep.py (360 cells,
 # 3 tolerances, rho_y 1.5..3e4, Omega perturbed at 1e-12): max over cells with rho_y >= 3 of
 #   max_k |f - f'|/y_k  /  (tol * sqrt(rho_y))   =  10.17.     NO safety factor; it is a sample maximum.
@@ -208,7 +212,8 @@ def mape_agreement(Om_py, y, py, ref, eps, C, tol, kernel="rbf"):
     RIGOROUS, reported: the energy-norm bound on the fitted values. F(x) - F* >= (1/2) d' Omega d with
       d = beta - beta*, so with E = sqrt(2 gap_py) + sqrt(2 gap_R):  |(Omega d)_k| <= sqrt(Omega_kk) E; `vacuity` =
       max_k of that over y_k. It is > 1 at high rho_y: the certificate cannot pin predictions, the point of CROSS_IMPL.md.
-    EMPIRICAL, asserted (G2): spread = max_k |f_py - f_R|/y_k <= smo_envelope(rho_y, tol, kernel)."""
+    EMPIRICAL, asserted (G2): spread_fit = max_k |f_py(x_k) - f_R(x_k)|/y_k <= smo_envelope(rho_y, tol, kernel), over the
+    TRAINING samples. Held-out predictions are not covered (see the SCOPE note at SMO_ENVELOPE_C)."""
     rho = float(y.max() / y.min())
     ck = 100.0 * C / y
     gp, gr = fw_gap(Om_py, y, py["alpha"], py["alpha_star"], eps, C), fw_gap(Om_py, y, ref["alpha"], ref["alpha_star"], eps, C)
@@ -259,9 +264,10 @@ def judge_case(c, ref, hyper, path="functional"):
         row["tier"] = "SMO (G1 certificates + G2 envelope)"
         if not (py["converged"] and row["conv_R"]):
             row["tier"] += " [NOT CONVERGED: outside the guarantee]"
-            row["use"] = float("nan")
+            row["use_fit"] = float("nan")
         else:
-            row["use"] = max(m["spread_fit"], row["spread_pred"]) / m["envelope"]     # nan: no envelope declared
+            # ASSERTED: use_fit = spread_fit / envelope (training-sample fitted values; nan: no envelope declared).
+            # REPORTED, NOT ASSERTED: spread_pred (held-out); no `use` key exists for MAPE rows, by design.
             if m["kkt_py"] > 1 or m["kkt_ref"] > 1:
                 fails.append((c["id"], f"solution outside the KKT tolerance: {m['kkt_py']:.3f} / {m['kkt_ref']:.3f}"))
             if not (m["feas_py"] and m["feas_ref"]):
@@ -270,6 +276,6 @@ def judge_case(c, ref, hyper, path="functional"):
                 fails.append((c["id"], f"dual objectives differ by more than the certified gaps: {m['dobj']:.3g} > max({m['gap_py']:.3g}, {m['gap_ref']:.3g})"))
             if not np.isfinite(m["envelope"]):
                 row["tier"] = "SMO (G1 certificates only: no envelope declared for this kernel)"
-            elif row["use"] > 1:
-                fails.append((c["id"], f"SMO envelope exceeded: use={row['use']:.3g}"))
+            elif row["use_fit"] > 1:
+                fails.append((c["id"], f"SMO envelope exceeded on the training fit: use_fit={row['use_fit']:.3g}"))
     return row, fails
