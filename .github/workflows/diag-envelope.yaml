@@ -1,11 +1,9 @@
 # DIAGNOSTIC, manual (see the temporary push trigger below) (PSVR_STATUS.md section 24). Separates the two candidate causes of the section 21.6
 # envelope exceedance: inputs (HEAD vs the pre-section-21.2 bytes) x OPENBLAS_CORETYPE. Gates nothing.
-# TEMPORARY push trigger (PSVR_STATUS.md section 24): workflow_dispatch needs the file on the default branch, and main
-# is not to be touched. Scoped to the diagnostic branch only; removed in the commit that records the results.
+# The temporary branch-scoped push trigger used for run 49132045251 has been removed (PSVR_STATUS.md section 24):
+# workflow_dispatch only. It cannot be dispatched until this file exists on the default branch.
 on:
   workflow_dispatch:
-  push:
-    branches: [diag/envelope-separation]
 
 concurrency:
   group: diag-envelope-${{ github.ref }}
