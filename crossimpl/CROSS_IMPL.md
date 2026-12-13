@@ -84,8 +84,10 @@ Outside the guarantee, said plainly:
   `rho_y` >= 10, the library's documented limitation), and nothing is claimed for them;
 * **linear and polynomial kernels**: no envelope is declared. Their sweeps converge only at `rho_y = 1.5`
   (15/16 cells; 0/64 at `rho_y >= 10`), so there is nothing to calibrate; G1 is checked, the spread is reported;
-* the envelope was calibrated on one problem family (N = 80, p = 3, `C = 10`, `eps = 5`). `use` (observed /
-  envelope) is printed for every case of the live gate and asserted <= 1; an exceedance is a finding, not noise.
+* the envelope was calibrated on one problem family (N = 80, p = 3, `C = 10`, `eps = 5`). `use_fit` (training-fit
+  spread / envelope) is printed for every case of the live gate and asserted <= 1; an exceedance is a finding, not
+  noise. The held-out spread `spread_pred` is printed too but is *not* judged against the envelope (see the scope note
+  above).
 
 **Fixture note: the held-out targets are clipped to the training range (added 2026-12-13; OPEN ITEM, not changed).**
 `crossimpl/cases.py:57` builds the held-out targets with `np.clip((zn - lo) / (hi - lo), 0, 1)`, with `lo, hi` the
