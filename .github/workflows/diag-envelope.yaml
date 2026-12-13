@@ -1,7 +1,15 @@
-# DIAGNOSTIC, manual only (PSVR_STATUS.md section 24). Separates the two candidate causes of the section 21.6
-# envelope exceedance: inputs (HEAD vs the pre-section-21.2 bytes) x OPENBLAS_CORETYPE. Never on push. Gates nothing.
+# DIAGNOSTIC, manual (see the temporary push trigger below) (PSVR_STATUS.md section 24). Separates the two candidate causes of the section 21.6
+# envelope exceedance: inputs (HEAD vs the pre-section-21.2 bytes) x OPENBLAS_CORETYPE. Gates nothing.
+# TEMPORARY push trigger (PSVR_STATUS.md section 24): workflow_dispatch needs the file on the default branch, and main
+# is not to be touched. Scoped to the diagnostic branch only; removed in the commit that records the results.
 on:
   workflow_dispatch:
+  push:
+    branches: [diag/envelope-separation]
+
+concurrency:
+  group: diag-envelope-${{ github.ref }}
+  cancel-in-progress: true
 
 name: diag-envelope.yaml
 permissions: read-all
@@ -53,4 +61,6 @@ jobs:
         if: always()
         with:
           name: diag-${{ matrix.inputs }}-${{ matrix.coretype }}
-          path: ${{ runner.temp }}/diag/diag.json
+          path: |
+            ${{ runner.temp }}/diag/diag.json
+            ${{ runner.temp }}/diag/py_out.npz

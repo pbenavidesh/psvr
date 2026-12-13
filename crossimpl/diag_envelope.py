@@ -189,14 +189,20 @@ def main():
     seen = {}
     orig = ag.fit_predict
 
+    dump = {}                                  # per-case Python outputs, saved as py_out.npz for diag_compare.py
+
     def recording(model, spec, X, y, Xnew, a_=None, **kw):
         r = orig(model, spec, X, y, Xnew, a_, **kw)
+        comp = {k: np.ascontiguousarray(r[k], dtype="<f8") for k in ("alpha", "alpha_star", "fitted", "pred") if k in r}
+        comp["b"] = np.array([r["b"]], dtype="<f8")
+        comp["omega"] = np.ascontiguousarray(r["Omega"] if "Omega" in r else r["A"], dtype="<f8")   # M1/M2: prepared Omega; M3/M4: bordered A
         h = hashlib.sha256()
-        for k in ("alpha", "alpha_star", "pred"):
-            if k in r:
-                h.update(np.ascontiguousarray(r[k], dtype="<f8").tobytes())
-        h.update(np.float64(r["b"]).astype("<f8").tobytes())
-        seen["last"] = dict(iterations=int(r["iterations"]), py_sha=h.hexdigest())
+        for k in ("alpha", "alpha_star", "pred", "b"):
+            if k in comp:
+                h.update(comp[k].tobytes())
+        seen["last"] = dict(iterations=int(r["iterations"]), py_sha=h.hexdigest(),
+                            py_sha_parts={k: hashlib.sha256(v.tobytes()).hexdigest()[:16] for k, v in comp.items()})
+        dump["last"] = comp
         return r
 
     ag.fit_predict = recording
@@ -214,9 +220,14 @@ def main():
             spread_fit=_clean(row["spread_fit"]), tier=row["tier"],
             iter_R=int(ref["iterations"]), iter_py=seen["last"]["iterations"],
             converged_R=bool(row["conv_R"]), converged_py=bool(row["conv_py"]),
-            py_sha=seen["last"]["py_sha"], r_sha=hr.hexdigest()))
+            py_sha=seen["last"]["py_sha"], py_sha_parts=seen["last"]["py_sha_parts"], r_sha=hr.hexdigest()))
+        for k, v in dump["last"].items():
+            if k != "omega":                      # omega is N x N per case (~7 MB total x 180): hash only
+                dump[f"{c['id']}|{k}"] = v
         fails += [(c["id"], *x[1:]) for x in f]
     ag.fit_predict = orig
+    dump.pop("last", None)
+    np.savez(work / "py_out.npz", **dump)
 
     # The group the question is about: MAPE, rbf, rho_y = 4900 (3 sym variants x 2 seeds), converged on both sides.
     def grp(rho, kern):
