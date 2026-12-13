@@ -74,10 +74,22 @@ PSVR_FP_TOL <- 1e-12
 ## by the mean magnitude, which on these matrices reports ~1e-19 for a
 ## 1-ULP deviation and would accept a deviation 10^7 times too large.
 ##
-## Not measured: macOS aarch64 (64-bit long double) and mingw. If a platform
-## exceeds the bound, the failure message reports the observed deviation, in
-## ULPs, next to the bound -- that number is the measurement.
+## macOS aarch64 (64-bit long double) and mingw were not measured when this
+## bound was set. Every run now reports its maximum observed deviation and the
+## bound (one line, teardown-poly-report.R); on a failure the message also
+## carries the deviation, in ULPs, next to the bound.
 PSVR_POLY_TOL <- 1e-15
+
+## Every call is also RECORDED here, so a passing run still reports how close
+## to PSVR_POLY_TOL it sat (a passing assertion otherwise says nothing, and the
+## headroom on mingw / macOS aarch64 was unknown for exactly that reason).
+## `teardown-poly-report.R` emits ONE line per run from this environment.
+## Recording adds no expectation, so the PASS / SKIP counts are unchanged.
+.psvr_poly_obs <- new.env(parent = emptyenv())
+.psvr_poly_obs$calls <- 0L
+.psvr_poly_obs$elements <- 0
+.psvr_poly_obs$max_rel <- 0
+.psvr_poly_obs$worst <- NA_character_
 
 ## Two expectations on EVERY platform (dim, then value), so the PASS count of
 ## a file that calls this is platform-independent.
@@ -86,6 +98,12 @@ expect_poly_parity <- function(actual, expected, label = NULL) {
   rel_el <- abs(actual - expected) / pmax(abs(expected), .Machine$double.xmin)
   rel <- max(rel_el)
   ok <- isTRUE(rel <= PSVR_POLY_TOL)
+  .psvr_poly_obs$calls    <- .psvr_poly_obs$calls + 1L
+  .psvr_poly_obs$elements <- .psvr_poly_obs$elements + length(rel_el)
+  if (isTRUE(rel >= .psvr_poly_obs$max_rel) || is.na(rel)) {
+    .psvr_poly_obs$max_rel <- if (is.na(rel)) NaN else rel
+    .psvr_poly_obs$worst   <- if (is.null(label)) "(unlabelled)" else label
+  }
   msg <- sprintf(
     "%spoly parity: max element-wise relative deviation %.3e (%.2f ULP at 2^-52) %s bound %.1e; %d of %d elements not bit-equal.",
     if (is.null(label)) "" else paste0(label, ": "),
