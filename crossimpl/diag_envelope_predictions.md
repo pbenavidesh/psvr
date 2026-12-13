@@ -192,3 +192,49 @@ Regress log(spread_fit/tol) on log(rho), cluster by (rho, seed) (same problem at
 | consequence | if so, "wrong exponent" is only *partly* right: the sqrt form under-covers at low rho in ratio terms (ratio ~2) and over-covers nowhere; the failure at rho 4900 is NOT extrapolation (4900 lies inside [3, 3e4]). The data are from perturbed-Omega pairs of ONE solver, not R-vs-Python pairs: a different distribution from the one the gate judges. |
 **Falsifier.** changed-only slope CI entirely above 0.5 -> exponent wrong inside the calibration itself; CI containing 0.5 -> the calibration data
 cannot reject sqrt, and the failure comes from the sample (one machine, one solver) not the exponent.
+
+# Round 4 (2026-12-13, fourth session): the case-level outlier, and the shipped cap measured. Written BEFORE the covariate computation and BEFORE any run at 1e5
+
+Established before predicting (read, not measured by the new runs):
+* **2(a), from source.** `max_iter` appears in `core_smo_solve.cpp` only as the loop bound (`while (iter < opts.max_iter)`), the size of
+  `joint_log` (`assign(max_iter, 0)`, telemetry) and the `reserve` of the trace vectors. `n_check` = min(N, 1000) = 80, the freeze
+  thresholds are `n_freeze * y_bar / y_k` (floor 5 / 1), the unshrink-rebuild fires on `Delta <= tol_pair`. Nothing reads `max_iter`. Both
+  wrappers (R `.smo_solve` -> `psvr_smo_fit_rcpp`; Python `_core.smo_fit`) call the same `psvr::smo_fit` once, with no retry on
+  non-convergence; the Omega ridge (`+1e-6`) is cap-independent. So a 1e5 run is the first 1e5 iterations of the 1e6 run.
+* **`use` is not always the training-side term.** `use = max(spread_fit, spread_pred)/env`; `spread_pred` is over the 40 TEST points and is divided by
+  `ynew`. For the focus case on runner-Haswell spread_fit = 0.185, spread_pred = 0.842 (spread_pred sets `use`). Over the 95 diverged
+  MAPE-RBF rows in `diag_results/`, spread_pred sets `use` in 70. So the argmax k is a test index, "is it a support vector" has no
+  meaning for it (a test point has no dual variable), and the brief's question is reframed: SV / bound status is reported for the TRAINING
+  sample that attains the spread_fit argmax, and the test-side question is asked of the geometry (ynew, clipping, distance to training X).
+* **`min(y)` cannot separate cases.** `cases.py` normalises `u` to [0,1] on the training z, so the training min y is exactly 1/sqrt(rho) in every
+  case (1/70 at rho 4900) and the training max is sqrt(rho). It is reported but is not where I put the prediction. `ynew` is `clip`ped to [0,1] in
+  u, so test points extrapolated below the training z-range sit exactly at the floor; the test-side lower tail varies by case.
+
+## Task 1 predictions (descriptive; no model, no p-values)
+| quantity | prediction | P |
+|---|---|---|
+| the argmax of spread_pred is `argmin(ynew)` (or tied at the clipped floor) in the diverged rho 4900 rows | holds for >= 80 % of rows | 0.6 |
+| for the focus case the argmax test index is the SAME in every diverged local cell I can recompute | yes | 0.8 |
+| the covariate that separates the focus case from the other five rho 4900 RBF cases: `ynew` at its argmax (lower tail of the test targets), i.e. its test sample at the argmax is smaller / more isolated | yes | 0.5 |
+| the ~7x splits as: denominator (ynew at argmax) >= half of the log-ratio, the rest the absolute |df| | denominator share >= 50 % | 0.45 |
+| Omega conditioning (min eigenvalue / kappa) and near-duplicate rows separate it | they do NOT (outlier inside the central 80 % of the 29) | 0.85 |
+| iteration count: the focus case is at the top of the distribution | yes, but this is confounded with the outcome | 0.7 |
+| no single covariate separates it cleanly (I report "not separated" and stop) | | 0.3 |
+Limits stated in advance: the runner cells never uploaded `r_out.bin`, so "same k in every environment cell" is checkable only in LOCAL cells (netlib control, local OpenBLAS Nehalem, plus any further local coretypes I generate, d != 0 only); the d = 0 cell is excluded (its argmax is arithmetic noise, 3e-9). Telemetry: `k2_fallbacks`/`joint_updates` are exposed by both sides; the WSS3->WSS1 fallback and the unshrink-rebuild count are NOT exposed and will not be proxied.
+
+## Task 2(b) predictions (exact, from `diag_results/local-netlib-control-head.json` and `runner-head-Haswell.json`, computed before the run)
+If the schedule is cap-independent (2(a)), then at `max_iter` = 1e5, in BOTH cells:
+| quantity | netlib control | runner Haswell |
+|---|---|---|
+| MAPE cases converged on both sides at 1e6 | 47 | 47 |
+| of those, max(iter_R, iter_py) >= 1e5 (move to the "NOT CONVERGED" tier) | **10, all RBF** (same 10 ids in both: rho1.5-even-s0, rho10-none-s1, rho10-odd-s0/s1, rho100-odd-s0/s1, rho1000-odd-s0, rho4900-even-s1, rho4900-none-s1, rho4900-odd-s0) | **10** (same ids) |
+| min(iter) < 1e5 <= max(iter) (convergence-flag disagreement) | 0 | 0 |
+| capped on both sides | 43 + 10 = 53 | 53 |
+| the focus case | NOT CONVERGED tier, `use` = NaN, 0 violations | same |
+| survivors (converged, max iter < 1e5) | 37 (19 RBF with an envelope) | 37 (19 RBF) |
+| max `use` among survivors | **0.29258** (mape-even-rbf-rho1000-s0) | **0.32520** (mape-even-rbf-rho1000-s0) |
+| the 37 survivors' `r_sha` and `py_sha` vs the 1e6 run of the same cell | bit-identical (P 0.97) | bit-identical (P 0.95: the 1e6 control must run in the SAME job, the runner CPU can differ between jobs) |
+| every capped case stops at exactly 1e5 on both sides | yes | yes |
+| violations | 0 | 0 |
+Not a prediction of this run, only arithmetic on committed data: the 38 diverged-below-1e5 rows of section 24.8.4 have max use 0.754 over the nine environments (one cell: the two maxima above).
+Local OpenBLAS-Haswell/Nehalem are NOT substitutes for the runner (24.6): the runner cell is a separate run, dispatched from this branch.
