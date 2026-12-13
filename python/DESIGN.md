@@ -286,6 +286,36 @@ Other points: no symmetric polynomial instance is in the battery because an even
 cannot fit the check's linear trend (a property of the model, Assumption 3); `check_array_api_input` is skipped at 1.10 (10
 items, `SCIPY_ARRAY_API` unset), the estimators do not claim array-API support.
 
+### What `check_estimator` establishes, and what it does not (read this before quoting "1272 passed")
+
+**Establishes:** the estimators are not broken in the specific ways scikit-learn's battery tests for. The API contract
+(`fit` returns `self`, `get_params`/`set_params`/`clone` round-trip, no mutation of arguments, `n_features_in_`, input
+validation and the error types, NaN/Inf and dtype handling, pandas and list inputs, the declared tags such as `positive_only`;
+the full list is whatever the installed scikit-learn's `check_estimator` runs). Each is a statement about how the object behaves as a scikit-learn
+component. A failure here would mean `GridSearchCV`, `Pipeline` or `clone()` could misuse it.
+
+**Does not establish: that either estimator models anything.** The battery's targets are generated for API checks, not for this
+loss. They are not strictly-positive, percentage-error-shaped series, and the checks that look at quality
+(`check_regressors_train`) score the model on its own TRAINING data, in a near-interpolation regime where almost any flexible
+kernel regressor passes. Measured on that data (`RmspeLSSVR`, RBF, 150/50 split, `Gamma = var(y) * n`): out-of-sample R^2 is
+about zero for every symmetry variant (none 0.02, even -0.21, odd 0.10). It was not recorded for `MapeSVR`; do not infer it
+either way. A model that predicts close to a constant on held-out data passes this battery.
+
+**Consequences for how the number is used:**
+- **1272 is not a quality signal and not a count of independent pieces of evidence.** It is the number of check invocations
+  across 10 chosen configurations (roughly 127 per configuration, so the total scales with how many configurations are listed). Adding a configuration raises it;
+  it says nothing about forecasting accuracy, and a higher count is not better.
+- **A pass is necessary, not sufficient, for release.** Evidence that the estimators implement the paper's models is elsewhere:
+  the cross-implementation gate against R (`crossimpl/`, 180 cases through the user path) and the fixture-based parity tests.
+  Evidence that they forecast well would need percentage-error-shaped data and a held-out metric (MAPE/RMSPE) against a
+  baseline; no such test exists in this suite.
+- **Nothing is waived, but that has a boundary.** `expected_failed_checks` is empty and no `poor_score` tag is set. That is
+  true of the 10 configurations tested, which exclude symmetric polynomial kernels (an even degree-2 kernel cannot fit the
+  battery's linear trend: a property of the model, not a defect). Untested configurations are unevidenced, not passing.
+- **The `Gamma = "auto"` change illustrates the limit.** It moved the symmetric instances from failing to passing by fixing the
+  over-regularisation, yet held-out R^2 at the passing `Gamma` is about zero (figures above). The battery could not tell
+  "fits the structure" from "stops being swamped by the ridge".
+
 **What this API constrains for `psvr_cv` (it should not make it harder; these are the commitments):**
 1. **`fit(X, y)` stays plain.** There is no `sample_id`, `alpha_init`, `warm_start` or `groups` argument and none should be
    added: sklearn's search tools will not forward them and `clone()` drops the state. The fold loop is a function that owns
