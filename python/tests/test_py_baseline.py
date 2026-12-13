@@ -2,8 +2,15 @@
 PSVR_STATUS.md 22.2.2). Bit-identity, no R, no tolerance. See py_baseline.py for what this asserts, what it does not
 (agreement with R: that is test_cross_fixture.py, and `spread_pred` stays reported there), and the tier.
 
-The comparison runs in a child interpreter pinned to OPENBLAS_CORETYPE=Haswell (py_baseline.run_pinned); off the strict
-tier it SKIPS with its reason rather than inventing a tolerance. Regenerate only by hand: crossimpl/write_py_baseline.py."""
+Two assertions, split by what the bits depend on (py_baseline.py, PSVR_STATUS.md 22.2.2):
+  * test_smo_channel_unpinned: alpha, alpha*, b, converged, iterations of the MAPE cases, in THIS interpreter, whatever
+    BLAS core it loaded. Catches a BLAS dependency appearing in the solver path (where the core differs from Haswell).
+  * test_smo_channel_alien_core: the same SMO components in a child forced to Nehalem, so the check does not depend on
+    the host's default core (the unpinned gate alone is blind where that core is Haswell: measured, 22.2.2).
+  * test_blas_channel_pinned: fitted/pred of the MAPE cases and everything of the RMSPE cases, in a child pinned to
+    OPENBLAS_CORETYPE=Haswell (py_baseline.run_pinned).
+Off its tier each SKIPS with its reason rather than inventing a tolerance. Regenerate only by hand:
+crossimpl/write_py_baseline.py."""
 import hashlib
 import json
 
@@ -13,11 +20,13 @@ import pytest
 import py_baseline as pb
 
 TIER, WHY = pb.tier()
+TIER_SMO, WHY_SMO = pb.tier_smo()
 CASES, HYPER, _ = pb.load_cross_inputs()
 IDS = [c["id"] for c in CASES]
 META = json.loads((pb.FX / f"{pb.STEM}.json").read_text())
 BASE, _ = pb.load_outputs(pb.FX / pb.STEM)
 MODEL = {c["id"]: c["model"] for c in CASES}
+MAPE_IDS = [i for i in IDS if MODEL[i] == "mape"]
 
 
 # ------------------------------------------------------------------ the baseline file itself (every platform) ----
@@ -59,7 +68,61 @@ def test_comparison_detects_a_one_bit_change_in_every_stored_component(model, co
     assert pb.differing(got, want) == {comp: 1}
 
 
+def test_the_two_channels_partition_every_stored_component():
+    """Every stored component of every model is asserted by exactly one of the two gates: none falls between them
+    (unasserted), none is asserted twice (a failure that would be reported by both, hiding which channel moved)."""
+    for model in pb.FLOAT_COMPONENTS:
+        every = set(pb.FLOAT_COMPONENTS[model]) | set(pb.SCALAR_COMPONENTS) | set(pb.EXACT_COMPONENTS)
+        smo, blas = pb.components(model, "smo"), pb.components(model, "blas")
+        assert smo | blas == every and not (smo & blas), (model, smo, blas)
+    assert pb.components("mape", "smo") == set(pb.SMO_CHANNEL) and pb.components("rmspe", "smo") == set()
+
+
 # ------------------------------------------------------------------------------------- the regression gate ----
+@pytest.fixture(scope="module")
+def unpinned():
+    """The MAPE cases fitted in THIS interpreter, with whatever OpenBLAS core it happens to have loaded."""
+    if TIER_SMO != "strict":
+        pytest.skip(f"baseline tier OFF: {WHY_SMO}")
+    return pb.compute_all(models=("mape",)), pb.blas_info()
+
+
+@pytest.mark.parametrize("cid", MAPE_IDS, ids=MAPE_IDS)
+def test_smo_channel_unpinned(cid, unpinned, report):
+    """alpha, alpha*, b, converged, iterations, bit for bit, with NO pin: this is the claim that the solver channel is
+    BLAS-independent, asserted where a newly introduced BLAS dependency would show."""
+    out, blas = unpinned
+    bad = pb.differing(out[cid], BASE[cid], only=pb.components("mape", "smo"))
+    report("python baseline, SMO channel (bit-identity, UNPINNED)", case=cid, differing_components=sorted(bad) or "none",
+           iterations=BASE[cid]["iterations"], converged=BASE[cid]["converged"],
+           blas_core=",".join(sorted({str(c) for _, c, _ in blas})) or "none")
+    assert not bad, (f"{cid}: the SMO channel no longer reproduces the committed baseline in {bad} (entries differing in "
+                     f"bits), in an interpreter whose BLAS core is {blas}. Either the solver changed (regenerate by hand, "
+                     f"crossimpl/write_py_baseline.py, and review the table) or a BLAS/LAPACK call entered the solver path.")
+
+
+@pytest.fixture(scope="module")
+def alien(tmp_path_factory):
+    """The MAPE cases fitted in a child forced to Nehalem: a core that differs from Haswell on every x86-64 host."""
+    if TIER_SMO != "strict":
+        pytest.skip(f"baseline tier OFF: {WHY_SMO}")
+    out, man = pb.run_pinned(tmp_path_factory.mktemp("alien"), env_pin=pb.ALIEN_ENV, models=("mape",))
+    cores = {core for _, core, _ in man["blas"]}
+    assert cores == {"Nehalem"}, f"the child did not load the forced BLAS core: {man['blas']}"
+    return out
+
+
+@pytest.mark.parametrize("cid", MAPE_IDS, ids=MAPE_IDS)
+def test_smo_channel_alien_core(cid, alien, report):
+    """The SMO channel again, in a child forced to a non-Haswell core. The unpinned gate only sees a BLAS dependency
+    where the interpreter's default core differs from the baseline's; this one does not depend on the host."""
+    bad = pb.differing(alien[cid], BASE[cid], only=pb.components("mape", "smo"))
+    report("python baseline, SMO channel (bit-identity, forced Nehalem)", case=cid,
+           differing_components=sorted(bad) or "none", iterations=BASE[cid]["iterations"], converged=BASE[cid]["converged"])
+    assert not bad, (f"{cid}: the SMO channel differs from the committed baseline in {bad} under a forced Nehalem core: "
+                     f"a BLAS/LAPACK call has entered the solver path (or the solver changed: regenerate by hand).")
+
+
 @pytest.fixture(scope="module")
 def pinned(tmp_path_factory):
     if TIER != "strict":
@@ -71,11 +134,12 @@ def pinned(tmp_path_factory):
 
 
 @pytest.mark.parametrize("i", range(len(IDS)), ids=IDS)
-def test_python_reproduces_its_committed_baseline_bit_for_bit(i, pinned, report):
+def test_blas_channel_pinned(i, pinned, report):
+    """fitted/pred (Models 1-2) and everything of Models 3-4, bit for bit, in the Haswell-pinned child."""
     cid = IDS[i]
-    bad = pb.differing(pinned[cid], BASE[cid])
-    report("python baseline (bit-identity, pinned Haswell)", case=cid, differing_components=sorted(bad) or "none",
-           iterations=BASE[cid]["iterations"], converged=BASE[cid]["converged"])
-    assert not bad, (f"{cid}: Python no longer reproduces its committed baseline in {bad} (entries differing in bits). "
-                     f"If the numerics changed on purpose, regenerate by hand (crossimpl/write_py_baseline.py) and review "
-                     f"the change table; if not, this is a regression in the port.")
+    bad = pb.differing(pinned[cid], BASE[cid], only=pb.components(MODEL[cid], "blas"))
+    report("python baseline, BLAS channel (bit-identity, pinned Haswell)", case=cid,
+           differing_components=sorted(bad) or "none", iterations=BASE[cid]["iterations"], converged=BASE[cid]["converged"])
+    assert not bad, (f"{cid}: Python no longer reproduces its committed baseline in {bad} (entries differing in bits) "
+                     f"under the Haswell pin. If the numerics changed on purpose, regenerate by hand "
+                     f"(crossimpl/write_py_baseline.py) and review the change table; if not, this is a regression.")
