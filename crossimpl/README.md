@@ -15,6 +15,14 @@ or a missing psvr (Python) is a failure.**
 * `python crossimpl/run.py --write-fixture` commits inputs + R output as `python/tests/fixtures/psvr_fixtures_cross.*`
   with provenance; the Python suite then judges the SAME comparison against that data with no R
   (`test_cross_fixture.py`), and `check_fixture.py` (CI) fails if the fixture is stale.
+* `python crossimpl/write_py_baseline.py` regenerates `python/tests/fixtures/psvr_py_baseline.{json,bin}`: **Python's own**
+  outputs for the 180 cases (alpha, alpha*, b, convergence flag, iteration count, fitted and held-out predictions), which
+  `python/tests/test_py_baseline.py` asserts bit for bit. That is a REGRESSION gate (did the port change?), not the
+  agreement gate above (does it agree with R?); the held-out `spread_pred` stays a reported R-vs-Python number. By hand,
+  never automatic: run it only when the numerics changed on purpose, read the per-component change table it prints, and
+  commit the two files alone. Strict tier = x86-64 Linux with the BLAS pinned to `OPENBLAS_CORETYPE=Haswell` (the solver
+  channel is bit-reproducible without the pin; `fitted`/`pred` and Models 3-4 are not: they go through numpy `@`/LAPACK);
+  elsewhere the test skips with its reason. Nothing under `crossimpl/` or the tests needs R for this.
 * local run: `R CMD INSTALL --library=$LIB <copy of the repo>`, then `R_LIBS=$LIB python crossimpl/run.py`.
 
 **Release gate (`PSVR_STATUS.md` §17.5):** this job passes on the release commit before either package

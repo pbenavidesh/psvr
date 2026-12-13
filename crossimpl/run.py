@@ -12,8 +12,12 @@ passes. It never skips: a missing R, a missing psvr (R) or a missing psvr (Pytho
 Each case is a hard assertion except the SMO envelope, which is an empirical calibration: its `use_fit` is reported
 and asserted (<= 1) too, because a number that is reported and not asserted is how a drift goes unseen.
 SCOPE (PSVR_STATUS.md 22.2): the envelope covers the fitted values on the TRAINING samples (`use_fit`, ASSERTED).
-The held-out term `spread_pred` is REPORTED and not judged against it (no held-out envelope was ever declared for
-Models 1-2); until a regression watch replaces it (22.2, Task 2 proposal) it is watched only by being printed here.
+The held-out term `spread_pred` is REPORTED here as an R-versus-Python AGREEMENT number and is not judged against
+the envelope (no held-out envelope was ever declared for Models 1-2: that is a guarantee question, and it is unbounded).
+What WATCHES the Python side of it is a different question, a REGRESSION one: python/tests/test_py_baseline.py asserts,
+bit for bit, that the port still reproduces its own committed outputs (alpha, alpha*, b, convergence flag, iteration
+count, fitted and held-out predictions) for all 180 cases, without reference to R (22.2.2, option W1; regenerate only by
+hand with crossimpl/write_py_baseline.py). Agreement with R is not what that asserts, and R's side is not a fixed reference.
 """
 from __future__ import annotations
 
