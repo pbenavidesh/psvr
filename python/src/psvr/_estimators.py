@@ -227,8 +227,15 @@ class RmspeLSSVR(_PSVRBase):
 
     Parameters
     ----------
-    Gamma : float, default=10.0
-        Regularisation; the diagonal added to the kernel is ``y_k**2 / Gamma``.
+    Gamma : float or "auto", default="auto"
+        Regularisation; the diagonal added to the kernel is ``y_k**2 / Gamma``. ``"auto"`` resolves at ``fit`` to
+        ``var(y, ddof=1) * n_samples``, the same quantity R computes in ``cost_psvr_ls_data()`` (``var(y) * n``;
+        Suykens et al. 2002, section 3.1.3): the kernel matrix grows with ``n_samples`` and the diagonal scales with
+        ``y**2``, so a fixed Gamma regularises ever more strongly as ``n`` grows. The resolved value is stored in
+        ``Gamma_``. NOTE the asymmetry with :class:`MapeSVR`: its ``C`` is a plain number (default 10) because no
+        comparable derivation exists for it (R's ``cost_psvr()`` range is not derived); ``C`` should be tuned.
+        R itself uses ``var(y) * n`` only as the ANCHOR of a search range (upper bound ``log2(var(y) * n) + 4``),
+        not as a point default; ``"auto"`` is the centre of that anchor, not a tuned value.
     kernel, sigma, degree, coef0, sym_type :
         As in :class:`MapeSVR`.
     precondition : {"auto", "always", "never"} or float, default="auto"
@@ -239,10 +246,10 @@ class RmspeLSSVR(_PSVRBase):
     ----------
     dual_coef_ : ndarray (n_samples,)
         R's ``alpha`` (training-row order); ``intercept_`` : float; ``X_fit_`` : ndarray;
-        ``precondition_applied_`` : bool; ``n_features_in_`` : int.
+        ``Gamma_`` : float (the Gamma used); ``precondition_applied_`` : bool; ``n_features_in_`` : int.
     """
 
-    def __init__(self, Gamma=10.0, kernel="rbf", sigma=1.0, degree=3, coef0=1.0, sym_type="none",
+    def __init__(self, Gamma="auto", kernel="rbf", sigma=1.0, degree=3, coef0=1.0, sym_type="none",
                  precondition="auto"):
         self.Gamma = Gamma
         self.kernel = kernel
@@ -255,8 +262,18 @@ class RmspeLSSVR(_PSVRBase):
     def fit(self, X, y):
         """Fit on ``X`` (n, p) and strictly positive ``y`` (n,). Validation happens here, not in ``__init__``."""
         spec, a = self._kernel_spec(), self._sym_a()
-        gamma = _positive("Gamma", self.Gamma)
+        if isinstance(self.Gamma, str):
+            if self.Gamma != "auto":
+                raise ValueError(f'`Gamma` must be a positive number or "auto", got {self.Gamma!r}')
+            gamma = None
+        else:
+            gamma = _positive("Gamma", self.Gamma)
         X, y = self._validate_fit_data(X, y)
+        if gamma is None:      # R's cost_psvr_ls_data(): var(y) * n   (stats::var, ddof = 1)
+            gamma = float(np.var(y, ddof=1) * y.shape[0])
+            if not (np.isfinite(gamma) and gamma > 0):
+                raise ValueError('Gamma="auto" needs var(y) > 0 (constant targets give Gamma = 0); pass Gamma explicitly')
+        self.Gamma_ = gamma
         raw = kernel_matrix(spec, X) if a is None else sym_kernel_matrix(spec, X, a)
         r = solve_lssvr(raw, y, gamma, self.precondition)
         self.dual_coef_ = r["alpha"]

@@ -17,15 +17,14 @@ from sklearn.utils.estimator_checks import parametrize_with_checks
 
 from psvr import MapeSVR, RmspeLSSVR
 
-# check_estimator does NOT pass for the default-constructed symmetric RmspeLSSVR: check_regressors_train asserts
-# score(X, y) > 0.5 on its own data, and RmspeLSSVR(sym_type="even"/"odd") at the default Gamma = 10 fails it (measured:
-# fails at Gamma = 10, passes at Gamma >= 1e3, at both scikit-learn versions). The mechanism is NOT established (MapeSVR
-# with the same symmetric kernel passes at its defaults). Those two instances are therefore built with Gamma = 1e3; the
-# check is not waived and the default is not tuned to the test. DESIGN.md "Estimator API" leads with this.
+# Gamma="auto" (var(y) * n, R's cost_psvr_ls_data() anchor) is the default, so the default-constructed symmetric
+# instances pass check_estimator without a per-instance Gamma. At the old fixed default Gamma = 10 both symmetric
+# instances failed check_regressors_train (score(X, y) > 0.5 on its own training data). That check scores the
+# TRAINING fit only: see DESIGN.md "Estimator API" for what passing does and does not show.
 ESTIMATORS = [
     MapeSVR(), MapeSVR(sym_type="even"), MapeSVR(sym_type="odd"),
     MapeSVR(kernel="linear"), MapeSVR(kernel="polynomial", degree=2),
-    RmspeLSSVR(), RmspeLSSVR(sym_type="even", Gamma=1e3), RmspeLSSVR(sym_type="odd", Gamma=1e3),
+    RmspeLSSVR(), RmspeLSSVR(sym_type="even"), RmspeLSSVR(sym_type="odd"),
     RmspeLSSVR(kernel="linear"), RmspeLSSVR(kernel="polynomial", degree=2),
 ]
 
@@ -85,7 +84,7 @@ def test_hyperparameter_validation():
                dict(block_k4_enabled="yes"), dict(C=True)):
         with pytest.raises(ValueError):
             MapeSVR(**kw).fit(X, y)
-    for kw in (dict(Gamma=0), dict(Gamma=-2), dict(precondition="sometimes"), dict(precondition=-1.0),
+    for kw in (dict(Gamma=0), dict(Gamma=-2), dict(Gamma="scale"), dict(Gamma=None), dict(precondition="sometimes"), dict(precondition=-1.0),
                dict(precondition=True)):
         with pytest.raises(ValueError):
             RmspeLSSVR(**kw).fit(X, y)
@@ -172,3 +171,21 @@ def test_prepared_solve_seam_for_a_future_psvr_cv():
     assert np.array_equal(cold.alpha_, est.alpha_) and cold.intercept_ == est.intercept_
     warm = MapeSVR()._fit_prepared(Om, y, kw, alpha_init=est.alpha_, alpha_star_init=est.alpha_star_)
     assert warm.converged_ and warm.n_iter_ <= est.n_iter_
+
+
+R_GAMMA_AUTO = 36.932827272727273     # R: var(y) * length(y), y as below
+
+
+def test_gamma_auto_matches_r_and_explicit():
+    """Gamma="auto" is var(y, ddof=1) * n, the quantity R's cost_psvr_ls_data() computes; value below is R's
+    ``var(y) * length(y)`` printed with %.17g for this y."""
+    y = np.array([0.8, 1.3, 2.9, 0.55, 4.1, 1.7, 0.92, 3.3, 2.2, 1.05, 6.4, 0.71])
+    X = np.random.default_rng(3).standard_normal((len(y), 2))
+    est = RmspeLSSVR().fit(X, y)
+    assert RmspeLSSVR().get_params()["Gamma"] == "auto"
+    assert est.Gamma_ == pytest.approx(R_GAMMA_AUTO, rel=1e-14)
+    ex = RmspeLSSVR(Gamma=est.Gamma_).fit(X, y)             # auto == the explicit number it resolves to
+    assert np.array_equal(est.dual_coef_, ex.dual_coef_) and est.intercept_ == ex.intercept_
+    assert RmspeLSSVR(Gamma=7.5).fit(X, y).Gamma_ == 7.5
+    with pytest.raises(ValueError, match="var"):
+        RmspeLSSVR().fit(X, np.full(len(y), 2.0))           # constant y: Gamma = 0, refused, not coerced

@@ -241,13 +241,13 @@ No `PSVR` prefix (the package name is already the namespace) and no `Regressor` 
 | R (`psvr_mape` / `psvr_rmspe`) | Python | notes |
 |---|---|---|
 | `C`, `eps` | `C`, `epsilon` | **`epsilon` is a PERCENTAGE of `y_k`**, unlike scikit-learn's absolute `epsilon` |
-| `gamma` (LS-SVR Gamma) | **`Gamma`** | capitalised: scikit-learn's `gamma` is the RBF coefficient, a different quantity |
+| `gamma` (LS-SVR Gamma) | **`Gamma`**, default `"auto"` = `var(y, ddof=1) * n` resolved at `fit` (stored in `Gamma_`) | capitalised: scikit-learn's `gamma` is the RBF coefficient, a different quantity. `"auto"` is the quantity R's `cost_psvr_ls_data()` computes (there as the anchor of a search range, upper bound `log2(var(y) * n) + 4`; R has no point default). `MapeSVR.C` deliberately has NO such rule: `cost_psvr()` is not derived, so `C` stays a plain number (default 10) to be tuned |
 | `make_kernel(type, sigma, degree, coef0)` | `kernel` in `rbf`/`linear`/`polynomial`, `sigma`, `degree`, `coef0` | RBF is `exp(-d^2 / 2 sigma^2)` as in R, NOT scikit-learn's `exp(-gamma d^2)`; `"poly"` is not an alias. Parameters of an unselected kernel are not validated |
 | `sym_type` | `sym_type` `"none"`/`"even"`/`"odd"` | same |
 | `tol`, `max_iter`, `block_k4_enabled`, `alpha_couple` | same names | `max_iter` default 100000 as in R |
 | `precondition` | `precondition` | `"auto"`/`"always"`/`"never"`/positive number, via the ported `.resolve_precondition` |
 | `solver = "osqp"`, `engine`, `warm_start_check`, `alpha_init`, `alpha_star_init`, `precomputed_Omega(_s)` | **not exposed** | osqp and the R engine have no Python counterpart; warm start and precomputed kernels belong to the `psvr_cv` design below |
-| *(no defaults; `C`, `eps`, `gamma`, `kernel` are required)* | `C=10`, `epsilon=5`, `Gamma=10`, `kernel="rbf"`, `sigma=1` | scikit-learn requires a no-argument constructor, so the defaults exist only here (R divergence). RBF because linear/polynomial SMO fits mostly do not converge at `rho_y >= 10` (`PSVR_STATUS.md` 18.4) |
+| *(no defaults; `C`, `eps`, `gamma`, `kernel` are required)* | `C=10`, `epsilon=5`, `Gamma="auto"`, `kernel="rbf"`, `sigma=1` | scikit-learn requires a no-argument constructor, so the defaults exist only here (R divergence). RBF because linear/polynomial SMO fits mostly do not converge at `rho_y >= 10` (`PSVR_STATUS.md` 18.4) |
 
 Other deliberate differences from R: at least **2 samples** (not an R rule; scikit-learn's `check_fit2d_1sample` accepts
 either a fit or a "1 sample" error, and a one-sample regression is degenerate); non-convergence is a
@@ -265,15 +265,23 @@ private method, so supporting both would be two code paths for a version range n
 only `numpy >= 1.19.5`, so the numpy floor is NOT raised (`importlib.metadata.requires('scikit-learn')` in the floor env: `numpy>=1.19.5`, `scipy>=1.6.0`) (the "Phase 2 will likely raise the numpy floor" note above is
 resolved: it does not). `pandas` is a test-only dependency (`check_regressor_data_not_an_array`).
 
-**`check_estimator` does NOT pass for every default-constructed instance.** `RmspeLSSVR(sym_type="even")` and
-`RmspeLSSVR(sym_type="odd")` at their defaults (`Gamma = 10`) fail `check_regressors_train` (its `score(X, y) > 0.5`
-assertion; 3 items each, at scikit-learn 1.10.0 and at 1.6.0). Measured: both fail at `Gamma = 10` and pass at
-`Gamma >= 1e3`. **The mechanism is not established**: `MapeSVR` with the same symmetric RBF kernel passes at its defaults, so
-"a symmetric expansion cannot fit the data" is not the explanation; the default regularisation is simply too strong for that
-check's data in the symmetric LS-SVR. The default was not changed to make it pass (that would tune a default to a test).
+**`check_estimator` passes for every default-constructed instance since `Gamma="auto"` (2026-12-12).** Before that,
+`RmspeLSSVR(sym_type="even")` and `("odd")` at the fixed default `Gamma = 10` failed `check_regressors_train` (its
+`score(X, y) > 0.5` assertion; 3 items each, scikit-learn 1.10.0 and 1.6.0) and passed at `Gamma >= 100`. The default was
+replaced by a rule derived from R rather than by a number picked to pass: on that check's data (n = 200, var(y) = 1.005)
+`var(y) * n = 201`, which was not chosen, only measured afterwards to be on the passing side.
+**What passing shows, and what it does not.** The mechanism, now measured: a fixed Gamma does not scale with `n`. The kernel
+matrix grows with `n` while the added diagonal is `y_k^2 / Gamma`, so `Gamma = 10` over-regularises a 200-sample fit
+(train R^2 0.53 non-symmetric, 0.25 even, 0.33 odd, versus 0.99 / 0.95 / 0.96 at `Gamma = 201`); the symmetric models,
+whose kernel is halved, fell furthest below 0.5. **The check scores the model on its own TRAINING data in 10 dimensions with
+`sigma = 1`, i.e. in a near-interpolation regime.** Held-out R^2 on a 150/50 split of the same data is about 0 for every
+variant, symmetric or not (non-symmetric 0.02, even -0.21, odd 0.10 at `Gamma = 201`). So the symmetric instances pass for the
+reason the non-symmetric one does (the training fit is no longer swamped by the ridge), NOT because they model the
+target's structure, and the battery cannot tell them apart on that. See also the note on even kernels and trends in
+`PSVR_STATUS.md` (even-symmetry section).
 What passes, with `expected_failed_checks` empty and no `poor_score` tag: the full battery for **10 chosen configurations**
-(both estimators x none/even/odd with RBF, the two symmetric `RmspeLSSVR` built with `Gamma = 1e3`, plus linear and
-non-symmetric polynomial degree 2), at scikit-learn 1.10.0 (Python 3.13) and 1.6.0 (Python 3.11, numpy 1.26.4, scipy 1.11.4).
+(both estimators x none/even/odd with RBF, plus linear and
+non-symmetric polynomial degree 2), at scikit-learn 1.6.0 (Python 3.11, numpy 1.26.4, scipy 1.11.4; 1272 passed, 0 skipped, measured 2026-12-12) and at 1.10.0 (Python 3.13.12, numpy 2.5.5, scipy 1.18.1; 1272 passed, 10 skipped = the array-API checks).
 Other points: no symmetric polynomial instance is in the battery because an even degree-2 kernel spans only even monomials and
 cannot fit the check's linear trend (a property of the model, Assumption 3); `check_array_api_input` is skipped at 1.10 (10
 items, `SCIPY_ARRAY_API` unset), the estimators do not claim array-API support.
