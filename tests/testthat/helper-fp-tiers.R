@@ -24,7 +24,7 @@
 ## R version, not the architecture, and that job failed the polynomial gates on
 ## x86_64 Linux while the same assertions hold on x86_64 Windows R 4.5.3. The
 ## Windows job is also the first to run the Windows branch of
-## expect_poly_parity() anywhere; a failure there tests the pow inference below. Alongside each strict gate
+## expect_poly_parity() anywhere (now a bounded rule, no Windows branch). Alongside each strict gate
 ## sits a tolerance assertion that runs unconditionally, so correctness is
 ## still verified on all five CI platforms.
 ##
@@ -40,18 +40,20 @@
 ## testthat's relative comparison is effectively absolute here.
 PSVR_FP_TOL <- 1e-12
 
-## Polynomial-kernel parity: exact where it holds, bounded where it does not
-## (added 2026-12-12, Task 2 of the standalone-build close-out).
+## Polynomial-kernel parity: one bounded rule on every platform
+## (added 2026-12-12; the Windows bit-equality branch was REMOVED the same day).
 ##
 ## The legacy R path evaluates `(x'y + c)^d` through libm `pow(double, double)`
 ## (degree 1 is the base itself, degree 2 is special-cased to `x * x`, in both
 ## paths); `kernel_poly_cpp` calls `powl` and rounds the result to double.
-## On x86_64 Windows R 4.5.3 the two are bit-equal -- INFERRED, not measured
-## here, to be because mingw's `pow` also runs in extended precision. On
-## x86_64 Linux (R 4.5.2, glibc libm, gcc 15.2) they are NOT, for degree >= 3
-## only (degree 1-2 are exact there too).
+## Whether the two are bit-equal is a property of ONE TOOLCHAIN (libm + R +
+## compiler), not of an operating system: it held on a local Windows R 4.5.3 /
+## Rtools45 build, failed on x86_64 Linux (R 4.5.2, glibc, gcc 15.2), and the
+## inference "mingw pow also runs in extended precision" did not carry to the
+## windows-latest R 4.6.2 runner (8 failures at degrees 3 and 4, no magnitude
+## reported). Bit-equality is therefore not asserted anywhere.
 ##
-## Measured on that Linux machine over every polynomial parity case in
+## Measured on the Linux machine over every polynomial parity case in
 ## test-rcpp-kernels.R (deg 1-4, N = 10/100/200, asymmetric, dispatch):
 ## worst ELEMENT-WISE relative error 2.212e-16 = 1.00 ULP; zero elements
 ## wrong by more than 1 ULP, and no growth from deg 3 (0.98) to deg 4 (1.00).
@@ -65,34 +67,31 @@ PSVR_FP_TOL <- 1e-12
 ## ~2.3x that ceiling and ~4.5x the observed worst, and ~3 orders of magnitude
 ## below PSVR_FP_TOL, so it still discriminates: a wrong exponent or a lost
 ## term is O(1), and even a float-for-double demotion (~1e-8) fails it by 7
-## orders. (An earlier draft of this derivation said d * eps from repeated
-## multiplication; the mechanism was wrong, the bound survives.)
+## orders.
 ##
 ## It is measured ELEMENT-WISE (max |a - b| / |b|), not through
 ## expect_equal(): testthat's comparison scales the MEAN absolute difference
 ## by the mean magnitude, which on these matrices reports ~1e-19 for a
 ## 1-ULP deviation and would accept a deviation 10^7 times too large.
 ##
-## Only x86_64 Linux and x86_64 Windows are measured. macOS aarch64 (64-bit
-## long double) is NOT measured for this bound; if the strict tier is ever
-## run there, expect to re-derive it. Platforms other than Windows take the
-## bounded branch.
+## Not measured: macOS aarch64 (64-bit long double) and mingw. If a platform
+## exceeds the bound, the failure message reports the observed deviation, in
+## ULPs, next to the bound -- that number is the measurement.
 PSVR_POLY_TOL <- 1e-15
 
-psvr_poly_bit_exact <- function() identical(.Platform$OS.type, "windows")
-
 ## Two expectations on EVERY platform (dim, then value), so the PASS count of
-## a file that calls this is the same on Windows and elsewhere. A branch that
-## asserted once here and twice there would make the suite's PASS total
-## platform-dependent -- the failure mode that produced two bad predictions.
+## a file that calls this is platform-independent.
 expect_poly_parity <- function(actual, expected, label = NULL) {
   testthat::expect_identical(dim(actual), dim(expected), label = label)
-  if (psvr_poly_bit_exact()) {
-    testthat::expect_identical(actual, expected, label = label)
-  } else {
-    rel <- max(abs(actual - expected) / pmax(abs(expected), .Machine$double.xmin))
-    testthat::expect_lte(rel, PSVR_POLY_TOL, label = label)
-  }
+  rel_el <- abs(actual - expected) / pmax(abs(expected), .Machine$double.xmin)
+  rel <- max(rel_el)
+  ok <- isTRUE(rel <= PSVR_POLY_TOL)
+  msg <- sprintf(
+    "%spoly parity: max element-wise relative deviation %.3e (%.2f ULP at 2^-52) %s bound %.1e; %d of %d elements not bit-equal.",
+    if (is.null(label)) "" else paste0(label, ": "),
+    rel, rel / 2^-52, if (ok) "<=" else ">", PSVR_POLY_TOL,
+    sum(rel_el != 0), length(rel_el))
+  testthat::expect(ok, msg)
 }
 
 ## Marginally-conditioned configuration tolerance.
