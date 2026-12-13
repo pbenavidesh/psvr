@@ -1,0 +1,79 @@
+# What agreement to expect between R `psvr` and Python `psvr`
+
+*Written to be quotable in both packages' documentation. Evidence: `crossimpl/run.py` (live gate),
+`python/tests/test_cross_fixture.py` (same judge, committed R output), `python/scripts/task2_*.py`
+(the rho_y sweep). Platform: x86-64 Linux, R 4.5.2 + netlib LAPACK 3.12, scipy 1.18/OpenBLAS, one machine.*
+
+Same `X`, `y`, hyper-parameters, kernel. Python's kernels are not bit-identical to R's (R accumulates in
+`long double`; Python in `double`: a few ulp), and Python's LAPACK is not R's. What a user should expect depends
+on the model, because Models 3-4 are a direct solve and Models 1-2 are an iterative solver stopped at a tolerance.
+
+## Models 3 and 4 (LS-SVR, RMSPE): an arithmetic question, and a bounded one
+
+Both implementations solve the same bordered linear system `A x = rhs`, `x = (b, alpha)`, by LU with partial
+pivoting. Then, in the infinity norm,
+
+    ||x_py - x_R|| / ||x_R||  <=  (e1 + e2)/(1 - e2),   e1 = k(eta + d)/(1 - k(eta + d)),  e2 = k eta/(1 - k eta)
+
+with `k = kappa_inf(A)`, `eta = gamma_{3n} || |L||U| || / ||A||` (Higham, *ASNA* Thm 9.4) and `d` the relative drift
+of the assembled matrix caused by the kernel rounding (a few ulp, bounded per entry; `python/tests/bounds.py`).
+Roughly: **agreement ~ kappa(A) x 1e-14 relative to the largest coefficient**. The statement is normwise: small
+coefficients can carry larger relative error. It is vacuous when `2 k eta >= 1` (`kappa` ~ 1e13 and up).
+
+Measured, 90 end-to-end cases (6 variants x 3 kernels x rho_y 1.5..4.9e3 x 2 seeds), `kappa_inf` up to 4.1e7:
+every case inside the bound, observed/bound at most **1.8e-4** (the bound is loose by 4-5 orders, as worst-case
+LU bounds are); held-out predictions differ by at most **2.8e-10** of `y`. Over 240 random systems with
+`kappa_inf` up to 5.7e9 (`python/devtools/netlib_oracle.py`): max observed/bound 4.2e-4, no violation.
+**Bit-for-bit agreement is not offered**: it holds only against the same LAPACK implementation.
+
+## Models 1 and 2 (epsilon-SVR, MAPE): NOT an arithmetic question above rho_y ~ 10
+
+The SMO solver stops when the KKT gap is below `tol * max(y_p, y_q)` (default `tol = 1e-3`). Two correct
+implementations, or one implementation under a 1e-12 change of the kernel matrix, stop at different points of
+the set of tolerance-satisfying iterates, and the **fitted values of small-`y` samples** move by an amount that
+grows with `rho_y = max(y)/min(y)`. This is neither a defect of the port (R and Python are equally far from the
+optimum, §17.2 of `PSVR_STATUS.md`) nor a flat optimum: run to `tol = 1e-10` the two implementations agree to
+**7e-9 of `y`** (fixtures) and, over 120 synthetic problems with `rho_y` up to 3e4, to at most **3.8e-6**.
+
+What is guaranteed (G1, checked for every converged pair; rigorous, solver-independent):
+
+* each fit satisfies the solver's own stopping rule on the kernel matrix it was solved on, and is feasible
+  (`sum alpha = sum alpha*`, `0 <= alpha, alpha* <= 100 C / y_k`);
+* the two dual objectives differ by no more than the larger *Frank-Wolfe certificate* `gap` of the two
+  (`F - F* <= gap`, an LP over the feasible set). In the fixtures this is a relative difference of 8e-8 inside
+  certificates of 5e-3.
+
+What is *not* guaranteed, and what is observed (G2, empirical; **RBF kernel, converged fits only**):
+
+    max_k |f_py(x_k) - f_R(x_k)| / y_k   <=   10.2 * tol * sqrt(rho_y)
+
+(10.2 = the maximum over 324 cells of `rho_y` 3..3e4, `tol` 1e-2/1e-3/1e-4, with no safety factor, N = 80, p = 3.)
+At the default `tol = 1e-3`:
+
+| rho_y | 10 | 100 | 1e3 | 1e4 | 3e4 |
+|---|---|---|---|---|---|
+| worst-sample disagreement, as a fraction of its `y` | 0.03 | 0.10 | 0.32 | 1.0 | 1.8 |
+
+So **above `rho_y` of about 1e4 the statement carries no information about the worst sample**; and in a
+fraction of runs (about half of the perturbed pairs at `tol = 1e-3`, `rho_y >= 3`) the two fits take identical
+trajectories and agree to ~1e-7, in the rest they differ by up to the envelope. The bound is on the worst
+*sample*; the aggregate metric moves much less: the training MAPE of two runs differed by a median 0.04 pp at
+`rho_y` 3e4 (95th percentile 0.45 pp, maximum 2.2 pp over the sweep, `tol = 1e-3`). Tightening `tol` shrinks the
+envelope in proportion (distance to the optimum scales as `tol`; measured down to `1e-4` only).
+
+Outside the guarantee, said plainly:
+
+* **fits that reach `max_iter` without converging.** In the end-to-end suite R and Python agree on the
+  convergence flag in 90/90 SMO cases; 43 of those 90 do not converge (linear and polynomial kernels at
+  `rho_y` >= 10, the library's documented limitation), and nothing is claimed for them;
+* **linear and polynomial kernels**: no envelope is declared. Their sweeps converge only at `rho_y = 1.5`
+  (15/16 cells; 0/64 at `rho_y >= 10`), so there is nothing to calibrate; G1 is checked, the spread is reported;
+* the envelope was calibrated on one problem family (N = 80, p = 3, `C = 10`, `eps = 5`). `use` (observed /
+  envelope) is printed for every case of the live gate and asserted <= 1; an exceedance is a finding, not noise.
+
+## For a user comparing outputs
+
+Models 3-4: expect `kappa(A) * 1e-14` relative agreement; a bigger gap means a bug. Models 1-2: expect near
+exact agreement when `rho_y` is a few units; expect per-sample differences of order `tol * sqrt(rho_y)` of `y` when
+it is not, and do not read that as an implementation error. To make Models 1-2 agree more closely, lower `tol`
+(the same applies between two runs of one implementation, or between two machines).

@@ -27,9 +27,9 @@ WHAT scipy DOES AND DOES NOT GIVE (measured, ``PHASE1_DRIFT.md`` section 6):
     at both tested scipy versions.
   * The pivot sequence equals R's. The solution does NOT equal R's bit for bit: scipy
     wheels bundle OpenBLAS, whose ``getrf`` differs from netlib LAPACK 3.12. The same
-    system sent to the system netlib ``liblapack`` through ctypes reproduces R's
-    solution exactly (tests/test_ls_fixtures.py), so the break is the LAPACK library, not
-    the driver or the algorithm.
+    system sent to the system netlib LAPACK reproduces R's solution exactly (a development
+    measurement: devtools/netlib_oracle.py, results/lapack_oracle.md; the package and the
+    test suite never load it), so the break is the LAPACK library, not the driver or the algorithm.
 """
 from __future__ import annotations
 

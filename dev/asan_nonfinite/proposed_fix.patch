@@ -1,0 +1,35 @@
+--- a/src/core_smo_solve.cpp	2026-12-12 12:17:24.597361620 -0600
++++ b/src/core_smo_solve.cpp
+@@ -125,6 +125,13 @@
+   FitResult res;
+ 
+   // ---- Setup ----
++  // Non-finite input guard (proposed): the loop below assumes finite Omega and y.
++  // Returns a well-formed, NON-converged result (zero duals, converged = false, iterations = 0) so a caller
++  // that ignores the flag still gets length-N vectors; the R wrapper should ALSO stop() with a message.
++  bool finite_in = true;
++  for (Index k = 0; k < N && finite_in; ++k) finite_in = std::isfinite(y[k]) && y[k] > 0.0;
++  for (Index k = 0; k < N * N && finite_in; ++k) finite_in = std::isfinite(Omega[k]);
++  if (!finite_in) { res.alpha.assign(N, 0.0); res.alpha_star.assign(N, 0.0); return res; }
+   const double scale = opts.eps / 100.0;
+   Vec C_k(N);
+   for (Index k = 0; k < N; ++k) C_k[k] = 100.0 * opts.C / y[k];
+@@ -259,8 +266,9 @@
+       if (ix_s < 0 || v > tau_s) { tau_s = v; ix_s = idx; }
+     }
+     Index p; bool i_is_alpha; double tau_i;
+-    if (tau_a >= tau_s) { p = ix_a; i_is_alpha = true;  tau_i = tau_a; }
++    if (ix_s < 0 || (ix_a >= 0 && tau_a >= tau_s)) { p = ix_a; i_is_alpha = true;  tau_i = tau_a; }
+     else                { p = ix_s; i_is_alpha = false; tau_i = tau_s; }
++    if (p < 0) break;  // proposed
+ 
+     // ---- Build low_* pool (alpha-side first, then alpha*-side) ----
+     // We don't need to materialize the concatenation as in R; we just
+@@ -368,6 +376,7 @@
+       }
+       j_is_alpha = found_in_alpha;
+     }
++    if (q < 0) break;  // proposed: NaN score leaves q unset
+     const double tau_j = j_is_alpha ? tau_alpha[q] : tau_alphastar[q];
+ 
+     // F7: fetch K_q early (block-k=4 xi needs it before pair-1 update).

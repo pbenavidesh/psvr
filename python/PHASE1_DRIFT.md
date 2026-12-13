@@ -165,10 +165,10 @@ when c dominates: the base `dot + c` itself rounds on each side (2 u T_m), and t
 
 The d >= 3 constant is the libm term: **assumption A1**, glibc `pow` <= 1 ulp on the binding side
 and R's `powl` rounded to double <= 1 ulp on the other (1 ulp <= 2u relative). Measured: the two
-disagree by <= 1 ulp on 0.06-0.17% of entries. This is *an assumption about documented accuracy, not
-something I derived*; I did not have the glibc manual's "Errors in Math Functions" table available
-offline and I am recalling that glibc's current `pow` is within ~0.52 ulp. If that is wrong the
-constant 4 is wrong, and the mutation check below is the only thing that would notice.
+disagree by <= 1 ulp on 0.06-0.17% of entries. This is *an assumption about documented accuracy*. Checked 2026-12-12 against glibc's own source comments (not the manual table, which
+was not retrievable; see PSVR_STATUS.md section 17.4): `e_pow.c` "Worst-case error: 0.54 ULP", `e_exp.c` "0.509 ULP (0.511 without fma)". So the
+double `pow` and `exp` halves hold with room. **`powl` (what R uses) is x87 assembly with no documented accuracy figure that I could find**: its
+half remains supported only by the measurement above, not by a citation.
 
 **RBF, with |z| explicit.** The accumulator sums squares: no cancellation, S = s = ||x - x'||^2 and
 |ds| <= eps_dot s. With z = -s / (2 sigma^2) (one division) and exp rounding <= 1 ulp (A1):
@@ -494,3 +494,17 @@ untouched.
    (`1e-9 max C_k`), the binding's start check is relative (`1e-9 (1 + sum(alpha + alpha*))`). Both accept
    everything R's projection produces (all 30 projected starts, including the psvr_cv ones, were passed
    through the binding: `test_r_projected_starts_pass_the_binding_feasibility_check`).
+
+## 8. Batch 3 (2026-12-12): what changed here
+
+* **The bound for the LU solve was corrected** (section 6.4): `2 kappa eta/(1 - kappa eta)` omitted a factor; the form is now
+  `(e1 + e2)/(1 - e2)`, `e = k eta/(1 - k eta)`, with the assembled-matrix drift added to `e1` (`tests/bounds.py::lu_forward_bound`). Fixtures: observed/bound
+  max 6.5e-5; 240-system ensemble against netlib (`devtools/netlib_oracle.py`): 4.2e-4; float32 LU rejected for kappa >= 1e3.
+* **The ctypes-to-netlib experiment left the test suite** (it skipped when the library was absent). It is `devtools/netlib_oracle.py`
+  (a development oracle, not in the wheel); its netlib pivots are committed data (`tests/fixtures/ls_netlib_pivots.json`).
+* **The 5.5 % (section 5) is the stopping tolerance, not a defect**: PSVR_STATUS.md section 17.2, `scripts/task2_*.py`, `results/task2_rho_sweep*.md`.
+  Sentence in section 5, "the mechanism is not established": the mechanism is now established as far as that section asked (both
+  solutions are equally far, 5e-6, from the unique optimum; tolerance-limited; distance ~ tol * rho_y^0.5). The *trajectory* conjecture (near-tied pairs) is still untested.
+* **Shipped-path audit**: nothing reaches R; m3/m4 use scipy's OpenBLAS LAPACK (PSVR_STATUS.md section 17.3).
+* The suite is now **563 passed, 0 skipped** at floor and current (x86-64 Linux, gcc 15.2), with no R on PATH.
+* End-to-end R-vs-Python: `../crossimpl/` and `../crossimpl/CROSS_IMPL.md`.

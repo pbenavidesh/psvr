@@ -1,0 +1,42 @@
+# Cross-implementation release gate: R psvr vs Python psvr, end to end (crossimpl/).
+# Lives outside both packages on purpose: the R package may not require Python (CRAN would run it) and the
+# Python package may not require R. This job installs BOTH, and has NO skip path: a missing R, a missing psvr
+# (R) or a missing psvr (Python) is a failure (crossimpl/run.py exits non-zero). PSVR_STATUS.md section 17.5:
+# neither package releases unless this job is green on the release commit.
+on:
+  push:
+    branches: [main, master, 'python-*']
+  pull_request:
+  workflow_dispatch:
+
+name: cross-impl.yaml
+permissions: read-all
+
+jobs:
+  cross-impl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0}
+      - uses: r-lib/actions/setup-r@v2
+        with: {r-version: release}
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::jsonlite, local::.
+          needs: check
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - name: Install the Python package (wheel build, as a user would)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./python pytest
+      - name: R tarball and wheel must not contain this suite
+        run: |
+          R CMD build . --no-build-vignettes
+          ! tar tzf psvr_*.tar.gz | grep -q crossimpl
+          python -m pip wheel ./python --no-deps -w wheelhouse
+          ! unzip -l wheelhouse/*.whl | grep -q crossimpl
+      - name: R-vs-Python agreement (writes nothing committed; --write-fixture is run by hand)
+        run: python crossimpl/run.py --work "$RUNNER_TEMP/crossimpl"
+      - name: Committed cross fixture is not stale
+        run: python crossimpl/check_fixture.py

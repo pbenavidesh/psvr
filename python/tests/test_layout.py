@@ -155,3 +155,18 @@ def test_deterministic_and_thread_safe():
     for K, r in out:
         assert np.array_equal(K, ref)
         assert np.array_equal(r["alpha"], r0["alpha"]) and r["iterations"] == r0["iterations"]
+
+
+def test_shipped_package_has_no_r_or_netlib_dependency():
+    """Standing constraint: the installed package never reaches R (or a system LAPACK through ctypes).
+    Audit of the source tree that the wheel ships (pyproject: wheel.packages = src/psvr); the runtime
+    audit of a built wheel is recorded in PHASE1_DRIFT.md section 8."""
+    import re
+    from pathlib import Path
+    pkg = Path(psvr.__file__).parent
+    banned = re.compile(r"\b(ctypes|cffi|rpy2|subprocess|liblapack|libRlapack|libR\b|Rscript|dlopen|CDLL)\b")
+    hits = [(f.name, i + 1, ln.strip()) for f in sorted(pkg.glob("*.py"))
+            for i, ln in enumerate(f.read_text().splitlines())
+            if banned.search(ln.split("#")[0]) and not ln.lstrip().startswith(('"', "'", "``"))]
+    code_hits = [h for h in hits if "import" in h[2] or "(" in h[2]]
+    assert not code_hits, code_hits

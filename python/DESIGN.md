@@ -42,7 +42,7 @@ Phase 2 is now ported as plain functions (underscore modules, not exported, no e
 | Models 3/4 system + solve | `rmspe_lssvr.R`, `rmspe_sym_lssvr.R`, `utils-precondition.R` | `_lssvr` | system byte-identical; solve not bitwise (scipy's LAPACK), see `PHASE1_DRIFT.md` section 6 |
 
 New runtime dependency: **scipy >= 1.11.4** (declared; tested at 1.11.4 with Python 3.11 / numpy 1.26.4
-and at 1.18.1 with Python 3.13 / numpy 2.5.5). It is only used for `dgetrf`/`dgetrs`/`dgecon` in `_lssvr`.
+and at 1.18.1 with Python 3.13 / numpy 2.5.5). It is only used for `dgetrf`/`dgetrs`/`dgecon` in `_lssvr` (scipy's bundled OpenBLAS; audited 2026-12-12: the installed package never reaches R or a system LAPACK).
 `_rnum.py` reproduces R's arithmetic (sequential long-double `sum`, netlib `dgemv`), and the bit-identity
 of Algorithms 1 and 2 is conditional on it: **R linked to netlib BLAS, x86-64 x87 `long double`** (see its
 docstring). On a platform where `numpy.longdouble` is not x87 the functions still work and are within a few
@@ -109,7 +109,7 @@ pybind11 >= 2.13, CMake >= 3.18).
   1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
   2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
   floor versions really are the ones used): both build and pass the full suite
-  (**381 passed, 0 skipped** in each, x86-64 Linux, gcc 15.2; no `NOT_CRAN` setting applies to this suite).
+  (**563 passed, 0 skipped** in each as of 2026-12-12, x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite).
   Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
@@ -254,7 +254,7 @@ only where R currently computes garbage or errors cryptically); **(2)** keep Pyt
 as intentional ("Python raises where R would silently produce NaN or an Inf-box fit"); **(3)** loosen Python to
 R's behaviour (the core has no defence against NaN/Inf: it would loop or return NaN). I recommend **(2) now**
 and filing **(1) for `y` and `X` finiteness only** as an R-side follow-up; **(3) is not safe**. The decision
-is yours; The `X`-NaN crash is the strongest argument for (1) on `X`: it is a process abort, not a wrong number, and it is reachable from the public R API; I have not touched `R/` or `src/`, and I have not located the out-of-bounds write. Until the decision is made the estimator must not paper over the difference by adding checks that R lacks or
+is yours; The `X`-NaN crash is the strongest argument for (1) on `X`: it is a process abort, not a wrong number, and it is reachable from the public R API; The out-of-bounds write is now LOCATED (PSVR_STATUS.md section 17.1: two NaN-escaped sentinels in `smo_fit`, `p = -1` at `core_smo_solve.cpp:295`, `q = -1` at :371, plus a UB cast for `y = Inf`); a patch is proposed in `../dev/asan_nonfinite/` and NOT applied; `R/` and `src/` are untouched. Until the decision is made the estimator must not paper over the difference by adding checks that R lacks or
 removing ones the core needs.
 
 ## Packaging: the sdist decision (A5; recorded, NOT implemented)

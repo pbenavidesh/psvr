@@ -185,3 +185,38 @@ def spec_sym_bound(spec, X, K_ref, Kn_ref):
     binding's own: they differ by O(1e-16) relative, far inside the 1e-12 safety factor."""
     Xn = np.asfortranarray(-X)
     return bound_sym(spec_kernel_bound(spec, X, X, K_ref), spec_kernel_bound(spec, X, Xn, Kn_ref), K_ref, Kn_ref)
+
+
+# ================================================================ Models 3/4: LU solve ==
+def lu_forward_bound(A, d_in=0.0):
+    """Declared agreement bound between ANY two backward-stable LU solves of the bordered system A x = b
+    (scipy/OpenBLAS vs R's LAPACK, whichever R links). Returns ``(kappa_inf, eta, bound)``.
+
+    Derivation (Higham, ASNA 2nd ed., Thm 9.4 + the normwise perturbation bound, ||.|| = inf-norm).
+    Each solve returns xhat_i with (A + dA_i) xhat_i = b, |dA_i| <= gamma_{3n} |L_i||U_i|, hence
+    ||dA_i|| <= eta_i ||A||,  eta_i = gamma_{3n} || |L_i||U_i| ||/||A||.  With x the exact solution and
+    k = kappa(A):   e_i := ||x - xhat_i||/||x|| <= k eta_i/(1 - k eta_i).   Then
+        ||xhat_1 - xhat_2|| <= (e_1 + e_2)||x||  and  ||x|| <= ||xhat_2||/(1 - e_2),  so
+        ||xhat_1 - xhat_2|| / ||xhat_2||  <=  (e_1 + e_2)/(1 - e_2)
+    and with eta_1 = eta_2 = eta (the two factorisations pivot identically and have |L||U| equal to O(u);
+    measured in devtools/netlib_oracle.py) this is   2 k eta / (1 - 2 k eta),  valid for 2 k eta < 1.
+    (The Phase-B form 2 k eta/(1 - k eta) dropped a factor 1/(1-2k eta)/(1-k eta); it was never violated
+    because the fixtures have k eta <= 1e-3, but it was not a bound.)  The bound is NORMWISE: it controls
+    the error relative to max|x|, not each component.  eta is evaluated from scipy's own L, U of A.
+    Returns bound = inf when 2 k eta >= 1 (vacuous).
+
+    ``d_in`` = ||A_1 - A_2||_inf/||A||_inf, the drift of the two ASSEMBLED systems (kernel drift, Part A):
+    solve 1 is then a backward-stable solve of a matrix within d_in of solve 2's, i.e. eta_1 -> eta + d_in
+    (first-order exact: (A + dA_1 + (A_1 - A)) x_1 = b).  The bound is (e_1 + e_2)/(1 - e_2) with
+    e_1 = k (eta + d_in)/(1 - k (eta + d_in)), e_2 = k eta/(1 - k eta); inf if k (eta + d_in) >= 1 or 2 k eta >= 1."""
+    import scipy.linalg as sl
+    n = A.shape[0]
+    P, L, U = sl.lu(A)
+    eta = float(gamma(3 * n)) * np.linalg.norm(np.abs(L) @ np.abs(U), np.inf) / np.linalg.norm(A, np.inf)
+    kappa = float(np.linalg.cond(A, np.inf))
+    k1, k2 = kappa * (eta + d_in), kappa * eta
+    if k1 >= 1 or k2 >= 1:
+        return kappa, eta, float("inf")
+    e1, e2 = k1 / (1 - k1), k2 / (1 - k2)
+    bound = (e1 + e2) / (1 - e2) if e2 < 1 else float("inf")
+    return kappa, eta, bound

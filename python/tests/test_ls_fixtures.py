@@ -5,14 +5,15 @@ Three separate questions, kept separate:
   1. ASSEMBLY (ASSERTED, bit for bit): from R's raw Omega, the library builds the exact A and rhs
      that R handed to solve().
   2. THE SOLVE: LU with partial pivoting. scipy wheels bundle OpenBLAS, whose getrf is not netlib's,
-     so scipy does not reproduce R's solution bit for bit; the SYSTEM netlib LAPACK, called through
-     ctypes, does. Asserted: that statement, and a forward-error bound through cond(A) for the scipy
-     solution (a LU solve is only bounded through the conditioning).
+     so scipy does not reproduce R's solution bit for bit. (That netlib LAPACK, called through ctypes,
+     does is a development measurement: devtools/netlib_oracle.py; it is not run here.) Asserted: the
+     pivot sequence equals netlib's (committed data) and a forward-error bound through cond(A)
+     (a LU solve is only bounded through the conditioning), plus a mutation check of that bound.
   3. END TO END from X: the binding's kernel drift (Part A) enters A, and is amplified by cond(A).
      Bounded through the same perturbation theory; solution fields are REPORTED.
 """
-import ctypes
-import os
+import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -21,7 +22,7 @@ import scipy.linalg as sl
 from scipy.linalg import lapack
 
 import bounds as B
-from bounds import spec_kernel_bound, spec_sym_bound
+from bounds import lu_forward_bound, spec_kernel_bound, spec_sym_bound
 from psvr import _lssvr
 from psvr._kernels import kernel_matrix, sym_kernel_matrix
 from psvr._lssvr import (assemble_bordered_system, resolve_precondition, solve_bordered,
@@ -33,7 +34,7 @@ K = {"rbf": {"type": "rbf", "sigma": 1.5}, "lin": {"type": "linear"},
      "poly2": {"type": "polynomial", "degree": 2, "coef0": 1.0},
      "poly3": {"type": "polynomial", "degree": 3, "coef0": 1.0}}
 CASES = fixture_keys("psvr_fixtures_b", "ls_cases")
-SYSTEM_LAPACK = "/usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1"
+NETLIB_PIVOTS = json.loads((Path(__file__).parent / "fixtures" / "ls_netlib_pivots.json").read_text())
 
 
 def _case(fxb, cn):
@@ -41,27 +42,6 @@ def _case(fxb, cn):
     arrs = {k: fxb.arr(f"ls/{cn}/{k}") for k in ("X", "y", "Omega_raw", "A", "rhs", "sol", "alpha", "fitted")}
     arrs["b"] = float(fxb.arr(f"ls/{cn}/b")[0])
     return c, arrs
-
-
-def _system_dgesv(A, b):
-    lib = ctypes.CDLL(SYSTEM_LAPACK)
-    A = np.array(A, order="F")
-    x = np.array(b, order="F").reshape(-1, 1)
-    n = ctypes.c_int(A.shape[0]); one = ctypes.c_int(1); ipiv = (ctypes.c_int * A.shape[0])(); info = ctypes.c_int()
-    lib.dgesv_(ctypes.byref(n), ctypes.byref(one), A.ctypes.data_as(ctypes.c_void_p), ctypes.byref(n), ipiv,
-               x.ctypes.data_as(ctypes.c_void_p), ctypes.byref(n), ctypes.byref(info))
-    assert info.value == 0
-    return x[:, 0], np.array(ipiv)
-
-
-def _forward_bound(A):
-    """Higham Thm 9.4 + the normwise perturbation bound, for ONE backward-stable LU solve of A:
-    (A + dA) xhat = b, |dA| <= gamma_{3n} |L||U|  =>  ||x - xhat|| / ||x|| <= kappa eta / (1 - kappa eta),
-    eta = gamma_{3n} || |L||U| ||_inf / ||A||_inf. Returns (kappa, eta)."""
-    n = A.shape[0]
-    P, L, U = sl.lu(A)
-    eta = float(B.gamma(3 * n)) * np.linalg.norm(np.abs(L) @ np.abs(U), np.inf) / np.linalg.norm(A, np.inf)
-    return float(np.linalg.cond(A, np.inf)), eta
 
 
 # ============================================================ 1. assembly ==
@@ -110,34 +90,21 @@ def test_input_validation():
 
 # =============================================================== 2. solve ==
 @pytest.mark.parametrize("cn", CASES)
-def test_system_netlib_lapack_reproduces_r_exactly(fxb, cn):
-    """The parity break is the LAPACK LIBRARY, not the driver or the algorithm: R's own LAPACK
-    (netlib 3.12, here called through ctypes) reproduces R's solution bit for bit."""
-    if not os.path.exists(SYSTEM_LAPACK):
-        pytest.skip("system netlib liblapack not at the recorded path")
-    assert fxb.provenance["lapack_is_reference_netlib"]
-    c, a = _case(fxb, cn)
-    x, ipiv = _system_dgesv(a["A"], a["rhs"])
-    assert np.array_equal(BITS(x), BITS(a["sol"]))
-
-
-@pytest.mark.parametrize("cn", CASES)
 def test_solve_bordered_pivots_equal_netlib(fxb, report, cn):
     c, a = _case(fxb, cn)
     A, rhs = a["A"], a["rhs"]
     x = solve_bordered(A, rhs)
     lu, piv, info = lapack.dgetrf(np.asfortranarray(A))
     assert info == 0
-    if os.path.exists(SYSTEM_LAPACK):
-        _, ipiv = _system_dgesv(A, rhs)
-        assert np.array_equal(piv + 1, ipiv), "pivot sequences differ from netlib's"
+    # netlib's pivots are COMMITTED DATA (devtools/netlib_oracle.py wrote them), so this never skips
+    assert np.array_equal(piv, np.array(NETLIB_PIVOTS["pivots"][cn])), "pivot sequences differ from netlib's"
     # default scipy.linalg.solve may NOT be gesv: record what it does here (version dependent)
     # not asserted (it is a property of scipy's wrappers, which can change between versions): the port calls
     # getrf/getrs itself, so it does not depend on what solve(assume_a="gen") dispatches to
     d_gen = bool(np.array_equal(BITS(sl.solve(A, rhs, assume_a="gen")), BITS(x)))
     d_default = bool(np.array_equal(BITS(sl.solve(A, rhs)), BITS(x)))
     d_sym = bool(np.array_equal(BITS(sl.solve(A, rhs, assume_a="sym")), BITS(sl.solve(A, rhs))))
-    kappa, eta = _forward_bound(A)
+    kappa, eta, _ = lu_forward_bound(A)
     report("LS solve: scipy (OpenBLAS) vs R's netlib solution", case=cn, scipy=scipy.__version__, n=A.shape[0],
            kappa_inf=kappa, ulp_vs_R=int(ulp_distance(x, a["sol"]).max()),
            bit_equal_R=bool(np.array_equal(BITS(x), BITS(a["sol"]))),
@@ -147,19 +114,17 @@ def test_solve_bordered_pivots_equal_netlib(fxb, report, cn):
 @pytest.mark.parametrize("cn", CASES)
 def test_solution_within_forward_error_bound_of_r(fxb, report, cn):
     """Two backward-stable LU solves of the SAME A (R's, bytes identical): ||x_py - x_R|| / ||x_R|| <=
-    2 kappa eta / (1 - kappa eta). Asserted when kappa eta < 0.5 (otherwise the perturbation bound is
-    vacuous and only the measurement is reported)."""
+    2 kappa eta / (1 - 2 kappa eta) (bounds.lu_forward_bound), asserted; a vacuous bound (2 kappa eta >= 1) FAILS."""
     c, a = _case(fxb, cn)
     x = solve_bordered(a["A"], a["rhs"])
-    kappa, eta = _forward_bound(a["A"])
-    err = float(np.linalg.norm(x - a["sol"], np.inf) / np.linalg.norm(a["sol"], np.inf))
+    kappa, eta, bound = lu_forward_bound(a["A"])
     ke = kappa * eta
-    bound = 2 * ke / (1 - ke) if ke < 0.5 else float("inf")
-    assert ke < 0.5, f"kappa*eta = {ke:.3g}: the perturbation bound is vacuous for this case"
+    err = float(np.linalg.norm(x - a["sol"], np.inf) / np.linalg.norm(a["sol"], np.inf))
+    assert np.isfinite(bound), f"2 kappa eta = {2*ke:.3g} >= 1: the perturbation bound is vacuous for this case"
     assert err <= bound, f"forward error {err:.3g} > bound {bound:.3g}"
     report("LS solve forward error vs derived bound (same A)", case=cn, kappa_inf=kappa, kappa_eta=ke,
            observed=err, bound=bound, use=err / bound if np.isfinite(bound) else float("nan"),
-           asserted=ke < 0.5)
+           asserted=True)
 
 
 def test_singular_systems_raise_like_r():
@@ -190,17 +155,37 @@ def test_fit_from_x_vs_r(fxb, report, cn):
     A_py, rhs_py = assemble_bordered_system(raw, a["y"], c["gamma"], c["precondition_applied"])
     assert np.array_equal(BITS(rhs_py), BITS(a["rhs"]))          # y-only: exact
     x = solve_bordered(A_py, rhs_py)
-    kappa, eta = _forward_bound(a["A"])
     d_in = float(np.linalg.norm(A_py - a["A"], np.inf) / np.linalg.norm(a["A"], np.inf))
-    total = kappa * (d_in + 2 * eta)
+    kappa, eta, bound = lu_forward_bound(a["A"], d_in=d_in)
     err = float(np.linalg.norm(x - a["sol"], np.inf) / np.linalg.norm(a["sol"], np.inf))
-    bound = total / (1 - total) if total < 0.5 else float("inf")
-    assert total < 0.5, f"{cn}: kappa (d_in + 2 eta) = {total:.3g}: the bound is vacuous (assembly bug or ill-conditioning)"
+    assert np.isfinite(bound), f"{cn}: kappa (d_in + eta) = {kappa*(d_in+eta):.3g} >= 1: the bound is vacuous (assembly bug or ill-conditioning)"
     assert err <= bound, f"end-to-end error {err:.3g} > bound {bound:.3g}"
     fit = solve_lssvr(raw, a["y"], c["gamma"], c["precondition"])
     assert fit["precondition_applied"] == c["precondition_applied"]
     rel = lambda u, v: float(np.max(np.abs(u - v)) / np.max(np.abs(v)))
     report("LS-SVR fit from X vs R (kernel drift amplified by cond(A))", case=cn, kappa_inf=kappa,
-           input_drift=d_in, observed_sol=err, bound=bound, asserted=total < 0.5,
+           input_drift=d_in, observed_sol=err, bound=bound, asserted=True,
            alpha_rel=rel(fit["alpha"], a["alpha"]), b_rel=abs(fit["b"] - a["b"]) / abs(a["b"]),
            fitted_rel_to_y=float(np.max(np.abs(fit["fitted_values"] - a["fitted"]) / a["y"])))
+
+
+# ----------------------------------------------- mutation check of the declared LU bound ----
+def _solve_float32(A, rhs):
+    lu, piv, _ = lapack.sgetrf(np.asfortranarray(A, dtype=np.float32))
+    return lapack.sgetrs(lu, piv, np.asfortranarray(rhs, dtype=np.float32))[0].astype(np.float64)
+
+
+@pytest.mark.parametrize("cn", CASES)
+def test_lu_bound_accepts_equivalent_solvers_and_rejects_float32(fxb, cn):
+    """The bound must separate a different LU IMPLEMENTATION (accept) from a different PRECISION (reject).
+    must pass: numpy.linalg.solve (another LAPACK entry point), scipy solve(assume_a='gen'), and R's own solution.
+    must fail: a float32 LU, on every case whose float32 error exceeds the bound (a float32 solve of a
+    system with kappa_inf < ~1e2 can legitimately sit inside it, so we require rejection where kappa >= 1e3)."""
+    c, a = _case(fxb, cn)
+    A, rhs, xR = a["A"], a["rhs"], a["sol"]
+    kappa, eta, bound = lu_forward_bound(A)
+    rel = lambda x: float(np.linalg.norm(x - xR, np.inf) / np.linalg.norm(xR, np.inf))
+    for x in (np.linalg.solve(A, rhs), sl.solve(A, rhs, assume_a="gen"), solve_bordered(A, rhs)):
+        assert rel(x) <= bound
+    if kappa >= 1e3:
+        assert rel(_solve_float32(A, rhs)) > bound, "bound too loose to see a float32 LU"
