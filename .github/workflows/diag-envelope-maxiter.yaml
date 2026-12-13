@@ -1,11 +1,8 @@
 # DIAGNOSTIC (PSVR_STATUS.md section 24, round 4). Gates nothing. Runs the head inputs at max_iter 1e6 (control) and 1e5 in the SAME
 # job (same CPU), per coretype, and uploads r_out.bin (round 3 did not, which is why the argmax k cannot be recomputed for the old runner cells).
-# TEMPORARY branch-scoped push trigger, to be removed in the commit after the run (the default-branch rule means workflow_dispatch alone
-# cannot start it). Never touches main.
+# The temporary branch-scoped push trigger used for run 49139999787 has been removed: workflow_dispatch only (it cannot be dispatched
+# until this file exists on the default branch; main is not touched).
 on:
-  push:
-    branches: [diag/envelope-separation]
-    paths: ['.github/workflows/diag-envelope-maxiter.yaml']
   workflow_dispatch:
 
 concurrency:
