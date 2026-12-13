@@ -110,7 +110,7 @@ pybind11 >= 2.13, CMake >= 3.18).
   1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
   2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
   floor versions really are the ones used): both build and pass the full suite
-  (**1271 passed** in each as of 2026-12-12, x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite: **0 skipped at the floor, 10 skipped at the current versions**, the array-API items of scikit-learn 1.10 that need `SCIPY_ARRAY_API`. The earlier 563 / 568 became 568 + 523 scikit-learn items + 180 estimator parity cases; the same two environments also carry scikit-learn 1.6.0 / 1.10.0 and pandas 2.2.3 / 3.1.2).
+  (**1468 passed** in each as of 2026-12-13 (re-measured: 1276 immediately before `tests/test_py_baseline.py` was added, +192 with it; the 1271 here was stale), x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite: **0 skipped at the floor, 10 skipped at the current versions**, the array-API items of scikit-learn 1.10 that need `SCIPY_ARRAY_API`. The earlier 563 / 568 became 568 + 523 scikit-learn items + 180 estimator parity cases; the same two environments also carry scikit-learn 1.6.0 / 1.10.0 and pandas 2.2.3 / 3.1.2).
   Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
@@ -306,7 +306,9 @@ either way. A model that predicts close to a constant on held-out data passes th
   across 10 chosen configurations (roughly 127 per configuration, so the total scales with how many configurations are listed). Adding a configuration raises it;
   it says nothing about forecasting accuracy, and a higher count is not better.
 - **A pass is necessary, not sufficient, for release.** Evidence that the estimators implement the paper's models is elsewhere:
-  the cross-implementation gate against R (`crossimpl/`, 180 cases through the user path) and the fixture-based parity tests.
+  the cross-implementation gate against R (`crossimpl/`, 180 cases through the user path), the fixture-based parity tests, and
+  `tests/test_py_baseline.py`, which asserts bit for bit that the port still reproduces its own committed outputs on those 180
+  cases (a regression gate, not agreement with R; strict tier = x86-64 Linux with the BLAS pinned to Haswell).
   Evidence that they forecast well would need percentage-error-shaped data and a held-out metric (MAPE/RMSPE) against a
   baseline; no such test exists in this suite.
 - **Nothing is waived, but that has a boundary.** `expected_failed_checks` is empty and no `poor_score` tag is set. That is
