@@ -10,6 +10,8 @@ or a missing psvr (Python) is a failure.**
 * `cases.py` generates the inputs (180 cases: 6 model variants x rbf/linear/polynomial x rho_y {1.5, 10, 100,
   1e3, 4.9e3} x 2 seeds) as raw binary64; `fit_r.R` fits them with the installed R package's public entry points;
   `python/tests/agreement.py` fits them in Python and judges them (`CROSS_IMPL.md` is the guarantee it encodes).
+  Each case is fitted twice in Python, through the functional layer and through the estimators (`MapeSVR`, `RmspeLSSVR`; bit-identity
+  between the two is asserted first), and both are judged by the same bounds.
 * `python crossimpl/run.py --write-fixture` commits inputs + R output as `python/tests/fixtures/psvr_fixtures_cross.*`
   with provenance; the Python suite then judges the SAME comparison against that data with no R
   (`test_cross_fixture.py`), and `check_fixture.py` (CI) fails if the fixture is stale.

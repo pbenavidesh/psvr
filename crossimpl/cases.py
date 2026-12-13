@@ -21,17 +21,44 @@ def case_id(model, a, kernel, rho, seed):
     return f"{model}-{sym}-{kernel}-rho{rho:g}-s{seed}"
 
 
+_M = 52   # bits of the exponent used by _geometric(); 2**-52 truncation, below the 1e-15 level
+
+
+def _geometric(rho, u):
+    """rho ** u for u in [0, 1], from IEEE correctly-rounded operations ONLY (sqrt, *, integer bit ops).
+
+    Not `rho ** u`: numpy's float64 power dispatches by CPU (SVML on AVX512 hosts, libm elsewhere), so its last
+    bit is not a property of the inputs. rho ** u = prod_k (rho ** 2**-k) ** bit_k(u), and rho ** 2**-k is k
+    successive square roots. Result differs from the true power by ~1e-14 relative; that is the DEFINITION of the
+    input, not an approximation of something else."""
+    q = np.floor(u * float(2 ** _M)).astype(np.int64)        # u * 2**52 is an exact scaling
+    f, out = float(rho), np.ones_like(u)                    # f = rho ** 2**-k, k = 0
+    for k in range(_M + 1):
+        out = out * np.where((q >> (_M - k)) & 1 == 1, f, 1.0)
+        f = np.sqrt(f)
+    return out
+
+
+def _lin(X, w):
+    """X @ w with a FIXED summation order. NO BLAS: `@`, np.dot, einsum, tensordot, inner and linalg dispatch to
+    OpenBLAS, whose kernel (FMA or not) depends on the CPU, which changed inputs.bin (PSVR_STATUS.md section 21)."""
+    z = X[:, 0] * w[0]
+    for j in range(1, X.shape[1]):
+        z = z + X[:, j] * w[j]
+    return z
+
+
 def make_case(model, a, kernel, rho, seed):
     g = np.random.default_rng([seed, int(rho * 10), 7])
     X = g.standard_normal((N, P)); Xn = g.standard_normal((NTEST, P))
     w = np.array([1.0, -0.7, 0.4])
-    z = X @ w + 0.3 * g.standard_normal(N)
+    z = _lin(X, w) + 0.3 * g.standard_normal(N)
     lo, hi = z.min(), z.max()
     u = (z - lo) / (hi - lo)
-    zn = Xn @ w + 0.3 * g.standard_normal(NTEST)
+    zn = _lin(Xn, w) + 0.3 * g.standard_normal(NTEST)
     un = np.clip((zn - lo) / (hi - lo), 0.0, 1.0)
     return dict(id=case_id(model, a, kernel, rho, seed), model=model, a=a, kernel=kernel, rho=rho, seed=seed,
-                X=X, y=rho ** (u - 0.5), Xnew=Xn, ynew=rho ** (un - 0.5))
+                X=X, y=_geometric(rho, u) / np.sqrt(rho), Xnew=Xn, ynew=_geometric(rho, un) / np.sqrt(rho))
 
 
 def all_cases():

@@ -4,6 +4,13 @@
 `python/tests/test_cross_fixture.py` (same judge, committed R output), `python/scripts/task2_*.py`
 (the rho_y sweep). Platform: x86-64 Linux, R 4.5.2 + netlib LAPACK 3.12, scipy 1.18/OpenBLAS, one machine.*
 
+**Stated for the user path.** Everything below applies to `MapeSVR` / `RmspeLSSVR` `.fit(X, y).predict(X_new)`, the call a
+user makes, and not only to the functional layer under it. The estimators add no numerics: `crossimpl/run.py` and
+`python/tests/test_estimator_parity.py` fit all 180 cases through them, assert that `alpha`, `alpha*`, `b`, the convergence
+flag, the iteration count and the held-out predictions are **bit-identical** to the functional layer (so every bound stated on
+the functional layer's quantities holds for the estimator exactly), and then apply the same judge with the same bounds. The
+estimator's defaults are not R's (R has none); the comparison passes the hyper-parameters explicitly, with `max_iter = 10**6`.
+
 Same `X`, `y`, hyper-parameters, kernel. Python's kernels are not bit-identical to R's (R accumulates in
 `long double`; Python in `double`: a few ulp), and Python's LAPACK is not R's. What a user should expect depends
 on the model, because Models 3-4 are a direct solve and Models 1-2 are an iterative solver stopped at a tolerance.

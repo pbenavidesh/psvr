@@ -64,6 +64,48 @@ def fit_predict(model, spec, X, y, Xnew, a=None, *, C=10.0, eps=5.0, tol=1e-3, m
     return out
 
 
+def fit_predict_estimator(model, spec, X, y, Xnew, a=None, *, C=10.0, eps=5.0, tol=1e-3, max_iter=1_000_000,
+                          gamma=10.0, precondition="auto"):
+    """The USER path: ``MapeSVR`` / ``RmspeLSSVR`` ``.fit(X, y).predict(Xnew)``, given the same hyper-parameters
+    the functional path gets.
+
+    The bounds in CROSS_IMPL.md are stated on the functional layer's quantities (the prepared Omega, the bordered
+    system A, the fitted values). They are recomputed here from ``fit_predict``, and the estimator's outputs are
+    asserted BIT-IDENTICAL to that path's alpha, alpha*, b, convergence flag, iteration count and held-out
+    predictions. That assertion is what makes "the bounds apply unchanged" true for the estimator: it adds no
+    numerics, so every bound derived on the functional layer holds for it exactly. The returned dict is the
+    functional one with the estimator's values (equal bit for bit) in place."""
+    import warnings
+
+    from psvr import MapeSVR, RmspeLSSVR
+    fn = fit_predict(model, spec, X, y, Xnew, a, C=C, eps=eps, tol=tol, max_iter=max_iter, gamma=gamma,
+                     precondition=precondition)
+    kern = dict(kernel=spec["type"], sym_type={None: "none", 1: "even", -1: "odd"}[a])
+    kern.update({k: spec[k] for k in ("sigma", "degree", "coef0") if k in spec})
+    if model == "mape":
+        est = MapeSVR(C=C, epsilon=eps, tol=tol, max_iter=max_iter, **kern)
+    else:
+        est = RmspeLSSVR(Gamma=gamma, precondition=precondition, **kern)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")           # non-convergence is reported through converged_, as in the judge
+        est.fit(np.asarray(X), np.asarray(y))
+        pred = est.predict(np.asarray(Xnew))
+    bits = lambda v: np.ascontiguousarray(v, dtype=np.float64).view(np.int64)
+    out = dict(fn)
+    if model == "mape":
+        assert np.array_equal(bits(est.alpha_), bits(fn["alpha"])), "estimator alpha differs from the functional layer"
+        assert np.array_equal(bits(est.alpha_star_), bits(fn["alpha_star"])), "estimator alpha* differs"
+        assert est.converged_ == fn["converged"] and est.n_iter_ == fn["iterations"]
+        out.update(alpha=est.alpha_, alpha_star=est.alpha_star_, converged=est.converged_, iterations=est.n_iter_)
+    else:
+        assert np.array_equal(bits(est.dual_coef_), bits(fn["alpha"])), "estimator alpha differs from the functional layer"
+        out.update(alpha=est.dual_coef_)
+    assert bits([est.intercept_])[0] == bits([fn["b"]])[0], "estimator intercept differs"
+    assert np.array_equal(bits(pred), bits(fn["pred"])), "estimator predictions differ from the functional layer"
+    out.update(b=est.intercept_, pred=pred, via="estimator")
+    return out
+
+
 # ------------------------------------------------------------------------ metrics ----
 def mape(f, y):
     return float(100.0 * np.mean(np.abs(f - y) / y))
@@ -184,15 +226,16 @@ def mape_agreement(Om_py, y, py, ref, eps, C, tol, kernel="rbf"):
 
 
 # ------------------------------------------------------------------- one case, judged ----
-def judge_case(c, ref, hyper):
+def judge_case(c, ref, hyper, path="functional"):
     """Fit case ``c`` in Python and judge it against R's output ``ref`` (dict: fitted, pred, b[0], alpha,
     [alpha_star], converged, [precondition_applied]). Returns (row, failures). Shared by crossimpl/run.py (live R)
     and tests/test_cross_fixture.py (committed R output)."""
     spec = spec_of(c["kernel"], hyper["sigma"], hyper["degree"], hyper["coef0"])
     ref = dict(ref)
     ref["b"] = float(np.atleast_1d(ref["b"])[0])
-    py = fit_predict(c["model"], spec, c["X"], c["y"], c["Xnew"], c["a"], C=hyper["C"], eps=hyper["eps"],
-                     tol=hyper["tol"], max_iter=hyper["max_iter"], gamma=hyper["gamma"])
+    fit = {"functional": fit_predict, "estimator": fit_predict_estimator}[path]
+    py = fit(c["model"], spec, c["X"], c["y"], c["Xnew"], c["a"], C=hyper["C"], eps=hyper["eps"],
+             tol=hyper["tol"], max_iter=hyper["max_iter"], gamma=hyper["gamma"])
     fails = []
     row = dict(id=c["id"], model=c["model"], kernel=c["kernel"], a=c["a"], rho=c["rho"])
     row["mape_test_py"], row["mape_test_R"] = mape(py["pred"], c["ynew"]), mape(ref["pred"], c["ynew"])

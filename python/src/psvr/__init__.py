@@ -1,4 +1,4 @@
-"""psvr -- Phase 1: binding to the portable C++ core. No estimator yet."""
+"""psvr -- binding to the portable C++ core, plus the scikit-learn estimators ``MapeSVR`` and ``RmspeLSSVR``."""
 from importlib import metadata as _metadata
 
 from ._core import (  # noqa: F401
@@ -10,6 +10,8 @@ from ._core import (  # noqa: F401
     smo_fit,
 )
 
+from ._estimators import MapeSVR, RmspeLSSVR  # noqa: E402,F401
+
 try:
     __version__ = _metadata.version("psvr")
 except _metadata.PackageNotFoundError:  # pragma: no cover
@@ -18,4 +20,5 @@ except _metadata.PackageNotFoundError:  # pragma: no cover
 __all__ = [
     "build_info", "fp_contraction_is_off",
     "kernel_linear", "kernel_poly", "kernel_rbf", "smo_fit",
+    "MapeSVR", "RmspeLSSVR",
 ]
