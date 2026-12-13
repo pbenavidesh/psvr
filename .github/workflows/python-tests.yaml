@@ -1,0 +1,91 @@
+# Python port, FULL test suite, at both interpreter tiers (PSVR_STATUS.md 22.2.2). Until this file, no workflow ran the
+# Python suite: cross-impl.yaml runs run.py plus two pytest files, and the committed Python baseline (W1) was local-only.
+#
+# Boundary: this job installs NO R. The R-vs-Python end-to-end agreement is cross-impl.yaml's; here the tests that need R
+# do not exist (the suite runs on committed fixtures). The R side is not bundled on purpose.
+#
+# What a green job means: the Python baseline gates RAN (.github/scripts/pytest_gate_summary.py fails the job if any
+# of them skipped, failed or is absent, and prints every skip reason into the job summary).
+on:
+  push:
+    branches: [main, master, 'python-*', fix/g2-scope]   # fix/g2-scope: TEMPORARY, for the first runner measurement; remove with it
+  pull_request:
+  workflow_dispatch:
+
+name: python-tests.yaml
+permissions: read-all
+
+# bash with pipefail: `pip wheel ... | tee build.log` must not hide a failed build behind tee's exit status.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  python:
+    name: python (${{ matrix.tier }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # FLOOR: the oldest versions the package declares, built --no-build-isolation so that they really are the
+          # ones used. setup-python gives the latest 3.11.x (the laptop floor is 3.11.18); the summary records the patch.
+          - {tier: floor, python: '3.11', expect_skipped: 0}
+          # CURRENT: whatever pip resolves today, isolated build, as a user would.
+          - {tier: current, python: '3.13', expect_skipped: ''}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: '${{ matrix.python }}'}
+      - name: Install floor dependencies and build tools (pinned)
+        if: matrix.tier == 'floor'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy==1.26.4 scipy==1.11.4 scikit-learn==1.6.0 pandas==2.2.3 pytest==8.0.0 \
+            pybind11==2.13.0 scikit-build-core==0.10.0 cmake ninja
+      - name: 'Build the wheel (floor, --no-build-isolation, so the pinned build tools are the ones used)'
+        if: matrix.tier == 'floor'
+        run: python -m pip wheel ./python --no-deps --no-build-isolation -v -w wheelhouse 2>&1 | tee build.log
+      - name: 'Build the wheel (current, isolated build, as a user would)'
+        if: matrix.tier == 'current'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip wheel ./python --no-deps -v -w wheelhouse 2>&1 | tee build.log
+      - name: 'Every compile line carries -ffp-contract=off (python/DESIGN.md; the bit-identity contract rests on it)'
+        run: |
+          n=$(grep -cE ' -c ' build.log || true)
+          bad=$(grep -E ' -c ' build.log | grep -vc -- '-ffp-contract=off' || true)
+          echo "compile lines: $n, without -ffp-contract=off: $bad"
+          test "$n" -gt 0 && test "$bad" -eq 0
+      - name: Install the wheel (current with its dependencies and the test extras)
+        run: |
+          if [ '${{ matrix.tier }}' = current ]; then
+            python -m pip install wheelhouse/psvr-*.whl pytest pandas
+          else
+            python -m pip install --no-deps wheelhouse/psvr-*.whl
+          fi
+      - name: Platform, recorded (the baseline is a statement about this)
+        run: |
+          python - <<'PY' | tee platform.md
+          import platform, sys
+          import numpy, scipy, sklearn
+          from threadpoolctl import threadpool_info
+          cpu = next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?")
+          print("### Platform, ${{ matrix.tier }} tier")
+          print(f"- python {platform.python_version()}, numpy {numpy.__version__}, scipy {scipy.__version__}, scikit-learn {sklearn.__version__}")
+          print(f"- {platform.system()} {platform.release()} {platform.machine()}, glibc {' '.join(platform.libc_ver())}")
+          print(f"- CPU: {cpu}")
+          for d in threadpool_info():
+              print(f"- BLAS loaded by the ordinary interpreter: {d['internal_api']} {d.get('version')} core={d.get('architecture')} threads={d.get('num_threads')}")
+          PY
+          cat platform.md >> "$GITHUB_STEP_SUMMARY"
+          gcc --version | head -1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Full Python suite, no subset (the junit file feeds the summary)
+        working-directory: python
+        run: python -m pytest tests -p no:cacheprovider --junitxml="$RUNNER_TEMP/junit.xml"
+      - name: Job summary, and fail if a baseline gate did not run
+        if: always()
+        run: |
+          args=(--tier '${{ matrix.tier }}')
+          if [ -n '${{ matrix.expect_skipped }}' ]; then args+=(--expect-skipped '${{ matrix.expect_skipped }}'); fi
+          python .github/scripts/pytest_gate_summary.py "$RUNNER_TEMP/junit.xml" "${args[@]}"
