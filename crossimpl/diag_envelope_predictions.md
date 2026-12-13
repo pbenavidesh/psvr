@@ -50,3 +50,41 @@ the inputs move `use` by ~30% on their own locally, so on the runner `pre-regen`
 not necessarily < 1. The most likely outcome I would defend: `use` is a function of (inputs, R's dgemv kernel)
 jointly, with no clean single cause; failing of the head cell is one draw of that function.
 Falsifier: if all four pre-regen cells are > 1 (or all < 1 together with head x Nehalem < 1 as well), the story changes.
+
+---
+
+# Second round (2026-12-13, written BEFORE the run): isolate the BLAS locally
+
+Question: laptop passes (use 0.4210, R netlib 3.12.1, R 4.5.2, i7-13700H) and the runner fails (use 1.1792, OpenBLAS 0.3.32,
+R 4.6.2, EPYC, other gcc). Four things differ at once. Put OpenBLAS 0.3.32 under the laptop's R 4.5.2 and force the
+core to Haswell (the runner's Haswell/Zen cell), head inputs, nothing else changed.
+
+Setup facts found, not assumed: `libopenblas0-pthread` is NOT installed (apt candidate 0.3.32+ds-5 = the runner's version);
+`/usr/lib/x86_64-linux-gnu/openblas-pthread/` does not exist. Installing it would register an alternative and switch the
+system BLAS, so it was not installed. The same .deb was `apt-get download`ed (no root) and unpacked with `dpkg-deb -x` into
+a scratch dir; R alone gets `LD_PRELOAD=<that>/libblas.so.3` through a PATH shim named `Rscript` (so Python and the shell
+tools do not inherit it); `diag_envelope.py` itself is unchanged. Verified before predicting: R reports BLAS = that
+library, `La_library()` = `libopenblasp-r0.3.32.so` (OpenBLAS carries its own LAPACK), core = Haswell.
+
+Command: `OPENBLAS_CORETYPE=Haswell OPENBLAS_NUM_THREADS=1 PATH=<shim>:$PATH python crossimpl/diag_envelope.py --work W --inputs current`
+
+## Predictions (primary: the full outcome is one of two states)
+| quantity | if the BLAS alone accounts for the jump | if not |
+|---|---|---|
+| `r_out.bin` SHA-256 | `4b339072935b334a83ffa6ab7b8bcdb1520e2c151db0c59b4cf8ae5b0f258f16` | any other |
+| R iterations, mape-none-rbf-rho4900-s1 | 282475 | not 282475 |
+| `use`, same case | 1.1792 (1.179195233937315) | not 1.1792 |
+
+Stated probability that the hash matches: **0.65**. Reasoning: with one thread, the Haswell kernels are deterministic
+code and gave bit-identical output on two different EPYC models (9V74 forced, 7763 resolving to Zen), so CPU model
+appears not to matter once the kernel is fixed; psvr's own C++ has no FMA contraction at baseline x86-64 flags;
+glibc is 2.43 on both. The residual 0.35: R 4.5.2 vs 4.6.2 internals (e.g. how R calls LAPACK/BLAS for `solve`,
+`crossprod`), gcc version differences in the compiled psvr/Rcpp code, and OpenBLAS runtime parameters I may not know about.
+The three quantities move together (hash, iterations, use); I expect no partial match (hash equal but iterations not).
+Also expected (high confidence): `inputs.bin` = `03983179..` (head); Python `iter_py` = 298836 and every Python
+solver output bit-identical to the local netlib run (Python is unaffected by R's BLAS); both sides converge on the case.
+
+## Interpretation rule (fixed in advance, applied as written and no further)
+- hash = `4b339072...`: laptop-to-runner jump is the BLAS, pinned byte for byte; R version, CPU and compiler are excluded.
+- any other hash: the BLAS alone does not account for it; R version or compiler (or something else not listed) is
+  implicated; the remaining open set is stated as a set, not narrowed to one.
