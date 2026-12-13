@@ -1,0 +1,60 @@
+# DIAGNOSTIC (PSVR_STATUS.md section 24, round 4). Gates nothing. Runs the head inputs at max_iter 1e6 (control) and 1e5 in the SAME
+# job (same CPU), per coretype, and uploads r_out.bin (round 3 did not, which is why the argmax k cannot be recomputed for the old runner cells).
+# TEMPORARY branch-scoped push trigger, to be removed in the commit after the run (the default-branch rule means workflow_dispatch alone
+# cannot start it). Never touches main.
+on:
+  push:
+    branches: [diag/envelope-separation]
+    paths: ['.github/workflows/diag-envelope-maxiter.yaml']
+  workflow_dispatch:
+
+concurrency:
+  group: diag-envelope-maxiter-${{ github.ref }}
+  cancel-in-progress: true
+
+name: diag-envelope-maxiter.yaml
+permissions: read-all
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        coretype: [Haswell, Nehalem]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: {fetch-depth: 0}
+      - uses: r-lib/actions/setup-r@v2
+        with: {r-version: release}
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::jsonlite, local::.
+          needs: check
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - name: Install the Python package (plus threadpoolctl, diagnostic only)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./python threadpoolctl
+      - name: diag_envelope at max_iter 1e6 (control) then 1e5, same job (OPENBLAS_CORETYPE=${{ matrix.coretype }})
+        run: |
+          export OPENBLAS_CORETYPE="${{ matrix.coretype }}"
+          lscpu | sed -n 's/^Model name: *//p'
+          for mi in 1000000 100000; do
+            python crossimpl/diag_envelope.py --work "$RUNNER_TEMP/diag_$mi" --inputs current \
+              --max-iter "$mi" --label "head-${{ matrix.coretype }}-maxiter$mi"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-maxiter-${{ matrix.coretype }}
+          path: |
+            ${{ runner.temp }}/diag_1000000/diag.json
+            ${{ runner.temp }}/diag_1000000/py_out.npz
+            ${{ runner.temp }}/diag_1000000/r_out.bin
+            ${{ runner.temp }}/diag_100000/diag.json
+            ${{ runner.temp }}/diag_100000/py_out.npz
+            ${{ runner.temp }}/diag_100000/r_out.bin

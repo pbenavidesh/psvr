@@ -161,6 +161,10 @@ def main():
     g.add_argument("--inputs-bin", help="copy these inputs.bin bytes into the work dir (needs --inputs-json)")
     ap.add_argument("--inputs-json", help="the metadata that goes with --inputs-bin (bare inputs.json or fixture json)")
     ap.add_argument("--label", default=None, help="free text recorded in diag.json (e.g. the matrix cell)")
+    ap.add_argument("--max-iter", type=int, default=None,
+                    help="override hyper.max_iter (default: whatever the inputs say, 1e6 for cases.py). Rewritten in the WORK "
+                         "dir's inputs.json after it is written/copied, which is where both fit_r.R and judge_case read it; "
+                         "inputs.bin and cases.py are untouched (round 4, PSVR_STATUS.md section 24)")
     a = ap.parse_args()
     if a.inputs_bin and not a.inputs_json:
         ap.error("--inputs-bin needs --inputs-json")
@@ -174,6 +178,13 @@ def main():
         meta = json.loads(Path(a.inputs_json).read_text())
         (work / "inputs.json").write_text(json.dumps(meta["inputs"] if "inputs" in meta else meta))
         source = f"copied: {a.inputs_bin} + {a.inputs_json}"
+    if a.max_iter is not None:
+        if a.max_iter < 1:
+            ap.error("--max-iter must be >= 1")
+        _inp = json.loads((work / "inputs.json").read_text())
+        _inp["hyper"]["max_iter"] = int(a.max_iter)
+        (work / "inputs.json").write_text(json.dumps(_inp))
+        source += f"; hyper.max_iter overridden to {a.max_iter}"
     if shutil.which("Rscript") is None:
         sys.exit("FAIL: Rscript not found.")
     p = subprocess.run(["Rscript", str(Path(__file__).parent / "fit_r.R"), str(work)], capture_output=True, text=True)
@@ -246,7 +257,7 @@ def main():
         max_mape_use=max((r["use"] for r in rows if r["model"] == "mape" and r["use"] is not None), default=None))
 
     out = dict(
-        label=a.label, inputs_source=source,
+        label=a.label, inputs_source=source, max_iter=int(inp["hyper"]["max_iter"]),
         inputs_bin_sha256=sha256(work / "inputs.bin"), r_out_bin_sha256=sha256(work / "r_out.bin"),
         platform=platform_block(work, prov), summary=summary,
         violations=[[str(x) for x in f] for f in fails], cases=rows)
