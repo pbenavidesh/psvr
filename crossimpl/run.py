@@ -9,8 +9,15 @@ passes. It never skips: a missing R, a missing psvr (R) or a missing psvr (Pytho
 4. judges every case against the declared guarantee (CROSS_IMPL.md) and exits non-zero on any violation;
 5. --write-fixture: commits inputs + R output as python/tests/fixtures/psvr_fixtures_cross.{json,bin}, which the
    Python suite then consumes with no R (tests/test_cross_fixture.py).
-Each case is a hard assertion except the SMO envelope, which is an empirical calibration: its `use` is reported
+Each case is a hard assertion except the SMO envelope, which is an empirical calibration: its `use_fit` is reported
 and asserted (<= 1) too, because a number that is reported and not asserted is how a drift goes unseen.
+SCOPE (PSVR_STATUS.md 22.2): the envelope covers the fitted values on the TRAINING samples (`use_fit`, ASSERTED).
+The held-out term `spread_pred` is REPORTED here as an R-versus-Python AGREEMENT number and is not judged against
+the envelope (no held-out envelope was ever declared for Models 1-2: that is a guarantee question, and it is unbounded).
+What WATCHES the Python side of it is a different question, a REGRESSION one: python/tests/test_py_baseline.py asserts,
+bit for bit, that the port still reproduces its own committed outputs (alpha, alpha*, b, convergence flag, iteration
+count, fitted and held-out predictions) for all 180 cases, without reference to R (22.2.2, option W1; regenerate only by
+hand with crossimpl/write_py_baseline.py). Agreement with R is not what that asserts, and R's side is not a fixed reference.
 """
 from __future__ import annotations
 
@@ -29,6 +36,7 @@ sys.path.insert(0, str(ROOT / "python" / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agreement as ag  # noqa: E402
 import cases as cs  # noqa: E402
+import platform_report  # noqa: E402
 
 
 def load_r(d: Path):
@@ -53,6 +61,7 @@ def main():
     ap.add_argument("--write-fixture", action="store_true")
     ap.add_argument("--skip-r", action="store_true", help="reuse r_out.* already in --work (local iteration only; CI never passes it)")
     a = ap.parse_args()
+    platform_report.report_python()   # the platform of THIS process, printed before any comparison (PSVR_STATUS.md 22.2.2)
     work = Path(a.work) if a.work else Path(tempfile.mkdtemp(prefix="crossimpl_"))
     if not a.skip_r:
         if shutil.which("Rscript") is None:
@@ -81,17 +90,19 @@ def main():
     print(f"\nR: {prov['r_version']}, psvr {prov['psvr_version']} ({prov['psvr_git_sha']}), LAPACK {prov['lapack']}")
     print(f"LS-SVR cases {len(ls)}: max use of derived bound = {max(r['use'] for r in ls):.3e}; "
           f"max kappa_inf {max(r['kappa'] for r in ls):.2e}; max |f_py-f_R|/y (test) {max(r['spread_pred'] for r in ls):.2e}")
-    print(f"MAPE-SVR cases {len(sm)}: converged on both sides {len(smc)}; max use of SMO envelope = "
-          f"{max((r['use'] for r in smc if np.isfinite(r['use'])), default=float('nan')):.3e}; max spread (test) {max((r['spread_pred'] for r in smc), default=float('nan')):.2e}; "
+    fin = lambda v: [x for x in v if np.isfinite(x)]
+    print(f"MAPE-SVR cases {len(sm)}: converged on both sides {len(smc)}; "
+          f"ASSERTED  max use_fit (training fit / envelope) = {max(fin(r['use_fit'] for r in smc), default=float('nan')):.3e}; "
+          f"REPORTED  max spread_pred (held-out, not judged) = {max((r['spread_pred'] for r in smc), default=float('nan')):.2e}; "
           f"max |dMAPE_test| = {max(abs(r['mape_test_py'] - r['mape_test_R']) for r in smc):.3g} pp")
     for rho in cs.RHOS:
         for kern in cs.KERNELS:
             g = [r for r in smc if r["rho"] == rho and r["kernel"] == kern]
             if g:
-                u = [r["use"] for r in g if np.isfinite(r["use"])]
-                print(f"   {kern:<10} rho_y={rho:<7g} n={len(g):<3} spread_pred max {max(r['spread_pred'] for r in g):.2e}   "
-                      f"envelope {g[0]['envelope']:.2e}   max use {max(u):.2e}" if u else
-                      f"   {kern:<10} rho_y={rho:<7g} n={len(g):<3} spread_pred max {max(r['spread_pred'] for r in g):.2e}   (G1 only, no envelope declared)")
+                u = fin(r["use_fit"] for r in g)
+                print(f"   {kern:<10} rho_y={rho:<7g} n={len(g):<3} REPORTED spread_pred max {max(r['spread_pred'] for r in g):.2e}   "
+                      f"envelope {g[0]['envelope']:.2e}   ASSERTED max use_fit {max(u):.2e}" if u else
+                      f"   {kern:<10} rho_y={rho:<7g} n={len(g):<3} REPORTED spread_pred max {max(r['spread_pred'] for r in g):.2e}   (G1 only, no envelope declared)")
     if a.write_fixture:
         d = ROOT / "python" / "tests" / "fixtures"
         shutil.copy(work / "inputs.bin", d / "psvr_fixtures_cross.in.bin")

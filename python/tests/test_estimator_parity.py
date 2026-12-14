@@ -17,6 +17,6 @@ def test_estimator_agrees_with_committed_r(i, report):
     assert ref["id"] == c["id"]
     row, fails = ag.judge_case(c, ref, HYPER, path="estimator")
     report("cross-implementation through the estimator (committed R output)", case=c["id"], tier=row["tier"],
-           use=row.get("use"), spread_pred=row["spread_pred"],
+           use=row.get("use"), use_fit=row.get("use_fit"), spread_pred_REPORTED=row["spread_pred"],
            dMAPE_test_pp=abs(row["mape_test_py"] - row["mape_test_R"]))
     assert not fails, fails

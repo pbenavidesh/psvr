@@ -101,6 +101,49 @@ Check the flag from the build log (every compile line must match):
 
     pip install -v -e . 2>&1 | grep -E ' -c ' | grep -vc -- '-ffp-contract=off'   # expect 0
 
+## The committed Python baseline in CI: what it asserts, what it does not claim
+
+(Durable statement of decisions whose local log is `PSVR_STATUS.md` 22.2.2, which is gitignored. Code: `tests/py_baseline.py`,
+`tests/test_py_baseline.py`, `.github/workflows/python-tests.yaml`, `crossimpl/write_py_baseline.py`.)
+
+**Why `python-tests.yaml` greps the build log for `-ffp-contract=off` (added beyond the original brief).** FMA contraction
+changes the rounding of every `a*b+c` the compiler fuses, so it moves the SMO solver's alphas **independently of
+`long double` width and independently of BLAS**: the BLAS-focused gates below would report bits moving without saying why,
+and the import-time probe cannot catch it on a baseline x86-64 build (see "Determinism contract" above). The flag is the one
+build property the bit-identity contract rests on, and a build-system change that drops it (a different CMake default, a
+user toolchain file with `-march=native -O3`) is silent otherwise. The step fails the job if any compile line lacks the
+flag, or if there are no compile lines to inspect.
+
+**What the baseline's `scope` means (it is also the `scope` key of `psvr_py_baseline.json`'s provenance).** Bit-identity of
+the committed baseline is established **across machines at a fixed toolchain**: the generating laptop and GitHub-hosted
+runners (several CPU models, Intel and AMD) all with **gcc 15.2.0 and glibc 2.43**. It does **not** claim bit-identity
+across toolchains: a different gcc or glibc is the likeliest thing to move `exp`/`pow` in the kernel evaluation and with it
+the SMO trajectory, and none has been tried. It does not claim agreement with R (`test_cross_fixture.py`, `crossimpl/run.py`
+answer that), it does not claim Python is right (only that it did not change), and it makes no statement off x86-64 Linux,
+where the gates skip with a reason instead of inventing a tolerance.
+
+**What the alien-core gate demonstrates, and for which cases.** `test_smo_channel_alien_core` runs the SMO channel in a
+child forced to **Nehalem** and `test_alien_core_gate_is_not_vacuous` checks that the child really loaded Nehalem (read
+back) and that BLAS-dependent output differs from the Haswell baseline. So the gate demonstrates detection of a BLAS
+dependency **as seen through Nehalem specifically**, not of "alien cores in general". Measured on the laptop against the
+Haswell baseline (MAPE `fitted`/`pred`, 90 cases): Nehalem 71 cases differ; requested "Prescott" loads `Katmai` and 72
+differ; requested "Zen" loads Haswell and 0 differ; SkylakeX could not be run on that CPU (no AVX512), so no BLAS-channel
+statement about it exists. The runners' Prescott and SkylakeX defaults reproduced the SMO channel, which is expected: it is
+BLAS-free and passes on every core, so it says nothing about those cores being non-alien for BLAS output.
+**Per case it is not live everywhere:** 19 of the 90 MAPE cases show no `fitted`/`pred` difference between Nehalem and
+Haswell (all 10 `mape-even-linear-*`, whose symmetrised kernel is exactly diagonal, plus 9 short converged fits at small
+rho_y). The positive control is an aggregate over the 90 and is satisfied by the other 71; on those 19 the gate passes
+without having been shown able to fail.
+
+**On the "78 of 90" that appeared in earlier notes: it is not a measured detector sensitivity.** A deliberate corruption
+(a BLAS multiply inserted into the Omega preparation) was run once; it produced a difference in 78 cases. Ten cases cannot
+exhibit any difference **by construction, whichever corruption is applied**: for `mape-even-linear-*`,
+`Omega_s = x.x' + x.(-x') = 0` exactly, so it is diagonal (jitter only) and `Om @ M` reduces to an elementwise scaling whose
+result is identical across kernels. The 78 differing cases are the ones where the difference was exhibited; counting them
+against 90 does not estimate a detection rate. Two further cases (`mape-none-rbf-rho1.5-s1`, `mape-none-linear-rho1.5-s0`,
+13 and 11 iterations) survive this particular corruption and are corruption-dependent, not structural. The corruption was
+reconstructed from an earlier session, not recovered (see `PSVR_STATUS.md` 22.2.2).
+
 ## Floors
 
 Declared: **Python >= 3.11, numpy >= 1.26, scipy >= 1.11.4** (build: scikit-build-core >= 0.10,
@@ -110,7 +153,7 @@ pybind11 >= 2.13, CMake >= 3.18).
   1.2.0 (development venv) **and** Python 3.11.18 with numpy 1.26.4 / scipy 1.11.4 / pybind11
   2.13.0 / scikit-build-core 0.10.0 / pytest 8.0.0 (floor env, built with `--no-build-isolation` so the
   floor versions really are the ones used): both build and pass the full suite
-  (**1271 passed** in each as of 2026-12-12, x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite: **0 skipped at the floor, 10 skipped at the current versions**, the array-API items of scikit-learn 1.10 that need `SCIPY_ARRAY_API`. The earlier 563 / 568 became 568 + 523 scikit-learn items + 180 estimator parity cases; the same two environments also carry scikit-learn 1.6.0 / 1.10.0 and pandas 2.2.3 / 3.1.2).
+  (**1650 passed** in each as of 2026-12-13 (re-measured: 1276 immediately before `tests/test_py_baseline.py` was added, +192 with it = 1468, then +181 when the baseline was split into an unpinned SMO gate, a forced-Nehalem SMO gate and the Haswell-pinned BLAS gate, then +1 for the liveness test of the forced-Nehalem gate; the 1271 here was stale), x86-64 Linux, gcc 15.2, run with no R on PATH; no `NOT_CRAN` setting applies to this suite: **0 skipped at the floor, 10 skipped at the current versions**, the array-API items of scikit-learn 1.10 that need `SCIPY_ARRAY_API`. The earlier 563 / 568 became 568 + 523 scikit-learn items + 180 estimator parity cases; the same two environments also carry scikit-learn 1.6.0 / 1.10.0 and pandas 2.2.3 / 3.1.2).
   Python 3.12, 3.14 and numpy 2.0-2.4 are untested.
 - *Why these numbers:* policy = the oldest CPython still receiving upstream
   security fixes at the time of writing (2026-12: 3.10 reached end of life in
@@ -306,7 +349,9 @@ either way. A model that predicts close to a constant on held-out data passes th
   across 10 chosen configurations (roughly 127 per configuration, so the total scales with how many configurations are listed). Adding a configuration raises it;
   it says nothing about forecasting accuracy, and a higher count is not better.
 - **A pass is necessary, not sufficient, for release.** Evidence that the estimators implement the paper's models is elsewhere:
-  the cross-implementation gate against R (`crossimpl/`, 180 cases through the user path) and the fixture-based parity tests.
+  the cross-implementation gate against R (`crossimpl/`, 180 cases through the user path), the fixture-based parity tests, and
+  `tests/test_py_baseline.py`, which asserts bit for bit that the port still reproduces its own committed outputs on those 180
+  cases (a regression gate, not agreement with R; strict tier = x86-64 Linux with the BLAS pinned to Haswell).
   Evidence that they forecast well would need percentage-error-shaped data and a held-out metric (MAPE/RMSPE) against a
   baseline; no such test exists in this suite.
 - **Nothing is waived, but that has a boundary.** `expected_failed_checks` is empty and no `poor_score` tag is set. That is
