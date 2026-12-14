@@ -74,7 +74,7 @@ for held-out predictions under Models 1-2**: a prediction at a new point goes th
 extrapolation, a quantity no sweep calibrated. The live gate asserts `use_fit` (= training-fit spread / envelope, <= 1;
 it replaced `use`, which also included the held-out term) and *reports* the held-out spread as `spread_pred`, without
 judging it against `10.2 * tol * sqrt(rho_y)`. The held-out spread can exceed that expression on some cases (8 violations
-of it were measured, all on `spread_pred`, none on `use_fit`; max `use_fit` 0.276 over 464 RBF rows) and that is not a
+of it were measured, all on `spread_pred`, none on `use_fit`; the margin statistic 1/`use_fit` was 5.36x, 3.86x, 3.32x on three platform samples (`use_fit` 0.1867, 0.259, 0.3015, each already `spread_fit / (SMO_ENVELOPE_C * tol * sqrt(rho_y))`, in units of its own cell's envelope; populations in `python/DESIGN.md`; three samples do not characterise the tail)) and that is not a
 violation of anything stated here. The only held-out statement in this document is the one for Models 3-4.
 
 Outside the guarantee, said plainly:

@@ -22,7 +22,9 @@ import sys
 import xml.etree.ElementTree as ET
 
 # The baseline gates and the minimum number of tests each must have RUN (= passed). 90 MAPE cases, 180 cases; the one
-# liveness test of the alien-core gate (loaded core read back, BLAS components differ from Haswell).
+# liveness test of the alien-core gate (loaded core read back, BLAS components differ from Haswell). These are counts of
+# assertions EXECUTED, not of assertions CAPABLE of failing: of the 90 MAPE cases, 19 show no fitted/pred difference between
+# Nehalem and Haswell (10 structurally blind + 9 short fits), so the alien-core gate is shown capable of failing on 71.
 GATES = {"test_smo_channel_unpinned": 90, "test_smo_channel_alien_core": 90, "test_alien_core_gate_is_not_vacuous": 1,
          "test_blas_channel_pinned": 180}
 FILE = "test_py_baseline"
@@ -57,7 +59,10 @@ def main() -> int:
     if a.expect_skipped is not None and tot["skipped"] != a.expect_skipped:
         problems.append(f"suite skipped {tot['skipped']} tests, expected exactly {a.expect_skipped} at the {a.tier} tier")
 
-    md = [f"### Python suite, {a.tier} tier", "",
+    # The baseline can be redirected with PSVR_BASELINE_DIR, which leaves no diff: say where it came from, always.
+    redirect = os.environ.get("PSVR_BASELINE_DIR")
+    src = (f"**REDIRECTED by env PSVR_BASELINE_DIR = `{redirect}`**" if redirect else "committed default (python/tests/fixtures)")
+    md = [f"### Python suite, {a.tier} tier", "", f"Baseline directory: {src}", "",
           f"**{tot['passed']} passed, {tot['failed']} failed, {tot['skipped']} skipped** "
           f"({len(cases)} tests)", "",
           "| baseline gate (test_py_baseline.py) | passed | skipped | failed | needed |", "|---|---|---|---|---|"]

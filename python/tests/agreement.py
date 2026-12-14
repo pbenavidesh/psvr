@@ -25,6 +25,8 @@ from psvr._lssvr import assemble_bordered_system, resolve_precondition, solve_bo
 # polynomial / linear: NO envelope is declared (nan). Their sweeps (results/task2_rho_sweep_{polynomial,linear}.md,
 # 8 seeds x 5 rho_y, cap 4e5 iterations) converge ONLY at rho_y = 1.5 (15 of 16 cells there, 0 of 64 at rho_y >= 10),
 # so there is nothing to calibrate beyond one rho_y: the guarantee for them is G1 (certificates) alone.
+# OPEN DEBT (value untouched): this constant is a single-solver self-sensitivity statistic used as a cross-implementation
+# bound; see python/DESIGN.md "Open debt: what SMO_ENVELOPE_C calibrates, and what it is used for".
 SMO_ENVELOPE_C = {"rbf": 10.2, "polynomial": float("nan"), "linear": float("nan")}
 SMO_ENVELOPE_EXPONENT = 0.5
 
