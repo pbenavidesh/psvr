@@ -5,8 +5,10 @@ PSVR_STATUS.md 22.2.2). Bit-identity, no R, no tolerance. See py_baseline.py for
 Two assertions, split by what the bits depend on (py_baseline.py, PSVR_STATUS.md 22.2.2):
   * test_smo_channel_unpinned: alpha, alpha*, b, converged, iterations of the MAPE cases, in THIS interpreter, whatever
     BLAS core it loaded. Catches a BLAS dependency appearing in the solver path (where the core differs from Haswell).
-  * test_smo_channel_alien_core: the same SMO components in a child forced to Nehalem (detection through Nehalem
-    specifically, not alien cores in general; python/DESIGN.md), so the check does not depend on the host's default core (the unpinned gate alone is blind where that core is Haswell: measured, 22.2.2).
+  * test_smo_channel_alien_core: the same SMO components in a child forced to a non-Haswell kernel (Nehalem), so the check
+    does not depend on the host's default core (the unpinned gate alone is blind where that core is Haswell: measured,
+    22.2.2). Its 90 cases are assertions EXECUTED; only 71 are capable of failing (19 structurally vacuous), and what was
+    shown is detection of kernels that actually load differently, across two alien kernels (python/DESIGN.md).
   * test_blas_channel_pinned: fitted/pred of the MAPE cases and everything of the RMSPE cases, in a child pinned to
     OPENBLAS_CORETYPE=Haswell (py_baseline.run_pinned).
 Off its tier each SKIPS with its reason rather than inventing a tolerance. Regenerate only by hand:
@@ -23,16 +25,21 @@ TIER, WHY = pb.tier()
 TIER_SMO, WHY_SMO = pb.tier_smo()
 CASES, HYPER, _ = pb.load_cross_inputs()
 IDS = [c["id"] for c in CASES]
-META = json.loads((pb.FX / f"{pb.STEM}.json").read_text())
-BASE, _ = pb.load_outputs(pb.FX / pb.STEM)
+# ENFORCEMENT, before any expectation is read: load_baseline() verifies the integrity manifest (raw-byte sha256 of the .bin
+# AND the .json) first and only then reads `converged`/`iterations`/offsets out of the .json. A bad manifest fails HERE,
+# at collection, with the file and both hashes named. Its own behaviour is tested in test_baseline_manifest.py, which has
+# no such call and so still runs when the real manifest is bad.
+BASE_DIR, BASE_SOURCE = pb.baseline_dir()
+META, BASE = pb.load_baseline(BASE_DIR)
 MODEL = {c["id"]: c["model"] for c in CASES}
 MAPE_IDS = [i for i in IDS if MODEL[i] == "mape"]
 
 
 # ------------------------------------------------------------------ the baseline file itself (every platform) ----
-def test_baseline_is_complete_and_paired_with_the_committed_inputs():
+def test_baseline_is_complete_and_paired_with_the_committed_inputs(report):
     """180 cases, every component present, provenance complete, and the baseline names the exact inputs it was made
     from: it cannot silently pair with different data."""
+    report("baseline source", resolved_dir=str(BASE_DIR), source=BASE_SOURCE)     # a redirect leaves no diff: make it visible
     p = META["provenance"]
     assert set(BASE) == set(IDS) and len(IDS) == 180
     for cid in IDS:
@@ -40,7 +47,7 @@ def test_baseline_is_complete_and_paired_with_the_committed_inputs():
         assert set(BASE[cid]) == want, (cid, set(BASE[cid]) ^ want)
     assert p["inputs"]["sha256"] == hashlib.sha256((pb.FX / "psvr_fixtures_cross.in.bin").read_bytes()).hexdigest(), \
         "the committed baseline was generated from different inputs: regenerate (crossimpl/write_py_baseline.py)"
-    assert p["bin_sha256"] == hashlib.sha256((pb.FX / f"{pb.STEM}.bin").read_bytes()).hexdigest()
+    assert pb.bin_matches_provenance(BASE_DIR)
     for k in ("python_psvr_git_sha", "r_psvr_git_sha", "platform", "generator", "tier", "scope"):
         assert p.get(k), f"provenance lacks {k}"
     assert p["platform"]["pinned_env"] == pb.PIN_ENV

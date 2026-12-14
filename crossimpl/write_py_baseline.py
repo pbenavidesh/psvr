@@ -10,7 +10,7 @@ changed ON PURPOSE, and treat the regenerated files as a reviewed change in thei
   1. commit the solver / kernel / numerics change first, so that the baseline records a real sha;
   2. run this; it prints, per component, how many cases changed against the previous baseline. READ THAT TABLE. A
      change you did not intend is a regression you were about to commit as the new truth;
-  3. commit `python/tests/fixtures/psvr_py_baseline.{json,bin}` ALONE, with the table in the message.
+  3. commit `python/tests/fixtures/psvr_py_baseline.{json,bin,manifest}` ALONE, with the table in the message.
 
 Needs no R. It computes the 180 cases from the committed cross inputs (python/tests/fixtures/psvr_fixtures_cross.in.bin,
 which crossimpl/check_fixture.py pins to cases.py) in a child interpreter pinned to OPENBLAS_CORETYPE=Haswell,
@@ -99,23 +99,23 @@ def main():
                     tally[k] = tally.get(k, 0) + 1
             print("changes against the previous baseline (cases differing in bits, per component):",
                   tally if tally else "NONE (regeneration reproduces the committed baseline exactly)")
-        pb.save_outputs(new, pb.FX / pb.STEM)
-    meta = json.loads((pb.FX / f"{pb.STEM}.json").read_text())
-    meta["provenance"] = dict(
+    provenance = dict(
         generator="crossimpl/write_py_baseline.py (functional layer: python/tests/agreement.py fit_predict)",
         what="Python's OWN outputs for the 180 cross cases; a regression baseline, not agreement with R",
         scope=SCOPE,
         python_psvr_git_sha=sh("git", "rev-parse", "HEAD"), python_tree_dirty=bool(dirty_paths),
         r_psvr_git_sha=rprov.get("psvr_git_sha"), r_psvr_version=rprov.get("psvr_version"),
         inputs=dict(file="psvr_fixtures_cross.in.bin", sha256=hashlib.sha256(inbin).hexdigest(), n_cases=len(cases)),
-        bin_sha256=hashlib.sha256((pb.FX / f"{pb.STEM}.bin").read_bytes()).hexdigest(),
+        bin_sha256=None,        # placeholder: write_baseline() fills it from the .bin it just wrote (key order = the committed JSON's)
         platform=platform_block(blas), tier="strict: bit-identity, x86-64 Linux, Haswell-pinned BLAS (see py_baseline.py)")
-    (pb.FX / f"{pb.STEM}.json").write_text(json.dumps(meta, indent=0))
+    # the ONE writer: .bin, .json (provenance + bin_sha256 added inside), and the integrity manifest, together
+    pb.write_baseline(new, provenance, pb.FX, pb.STEM)
+    meta = json.loads((pb.FX / f"{pb.STEM}.json").read_text())
     nconv = sum(1 for c in cases if c["model"] == "mape" and new[c["id"]]["converged"])
     print(f"wrote {pb.STEM}.json/.bin: {len(new)} cases ({nconv}/90 MAPE converged), bin sha256 {meta['provenance']['bin_sha256'][:16]}..., "
           f"python sha {meta['provenance']['python_psvr_git_sha'][:7]}, R sha {str(meta['provenance']['r_psvr_git_sha'])[:7]}, "
           f"dirty={meta['provenance']['python_tree_dirty']}")
-    print("REVIEW the table above, then commit psvr_py_baseline.{json,bin} alone.")
+    print("REVIEW the table above, then commit psvr_py_baseline.{json,bin,manifest} alone.")
 
 
 if __name__ == "__main__":

@@ -19,11 +19,16 @@ TWO CHANNELS, TWO ASSERTIONS (PSVR_STATUS.md 22.2.2). What is stored splits by w
     absorbed by a pin. The unpinned gate alone exposes a new dependency only where the interpreter's own default core
     differs from the baseline's (Haswell): with a deliberately injected BLAS multiply it differed in 78 of the 90 cases at
     the floor env (Prescott) and in none at the current env (Haswell). The alien-core gate removes that dependence on
-    the host. SCOPE, NOT TO BE OVER-READ: (1) it demonstrates detection through NEHALEM specifically, not through alien
-    cores in general (requested Prescott loads Katmai and differs; requested Zen loads Haswell and does not); (2) 10 of the
-    90 cases (mape-even-linear-*, Omega_s exactly diagonal) cannot exhibit a cross-kernel difference by construction, and
-    19 of 90 show no fitted/pred difference between Nehalem and Haswell, so the gate is not shown live on those; (3) 78 is
-    a count from one corruption, not a detector sensitivity. See python/DESIGN.md and PSVR_STATUS.md 22.2.2.
+    the host. WHAT IT DEMONSTRATES (measured on the laptop against the Haswell baseline, MAPE fitted/pred, 90 cases):
+    Nehalem differs in 71/90; requesting Prescott loads Katmai and differs in 72/90; requesting Zen loads Haswell (the
+    baseline's own kernel) and differs in 0/90; SkylakeX does not run on that CPU (no measurement). So it detects cores that
+    ACTUALLY LOAD a different kernel, shown across two independent alien kernels whose blind sets (19 and 18) share 17 cases
+    (10 of them structurally blind by construction, so not independent evidence); it is not a Nehalem-specific result. The
+    runners' SMO-channel bit-identity on their default cores is not evidence about the BLAS channel (BLAS-free, passes on
+    any kernel). COUNTS: "90/90" counts assertions EXECUTED, not assertions CAPABLE of failing: 71/90 are informative,
+    19/90 structurally vacuous (10 mape-even-linear-*, Omega_s exactly diagonal; plus 9 short fits at rho 1.5). 78 (from one
+    reconstructed corruption) and 71 (a clean kernel swap) are different quantities and must not be differenced. See
+    python/DESIGN.md and PSVR_STATUS.md 22.2.2.
   * BLAS CHANNEL (Models 1-2 `fitted`/`pred`; ALL of Models 3-4): numpy `@` and LAPACK, NOT reproducible across cores:
     70-90 of 90 cases differ between Haswell and either Nehalem or the floor env's default (Prescott: OpenBLAS
     0.3.21/0.3.23 does not recognise a Raptor Lake CPU). Asserted in a CHILD interpreter pinned to
@@ -45,8 +50,10 @@ REGENERATION is explicit, by hand, never automatic: `python crossimpl/write_py_b
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import platform
 import subprocess
 import sys
@@ -120,8 +127,100 @@ def blas_info():
                   if d["internal_api"] == "openblas")
 
 
-def save_outputs(outputs, path: Path):
-    """Serialise compute_all() output: <path>.bin (raw <f8, back to back) + <path>.json (manifest)."""
+class ManifestError(AssertionError):
+    """The committed baseline files do not match the integrity manifest (or the manifest is unreadable)."""
+
+
+MANIFEST_NAME = f"{STEM}.manifest"
+MANIFEST_HEADER = f"""\
+# Integrity manifest for the committed Python baseline ({STEM}.bin and {STEM}.json). sha256sum -c compatible.
+# PURPOSE: the .json carries values the gate asserts against (`converged`, `iterations`, the byte offsets into the .bin)
+# and nothing else vouches for it. Changing any of them changes this file, so the change shows up as a diff in a file
+# whose only job is to record integrity. It is NOT unforgeable: whoever can edit the .json can edit this file too; the
+# chain ends in git history and review.
+# HASHING: SHA-256 of the RAW BYTES of each file exactly as the generator wrote them, not of a canonicalised or re-parsed
+# form (no serialisation ambiguity). FAILURE MODE: a reformat of either file by any other tool (an editor that
+# re-indents the JSON, a line-ending conversion, a trailing newline) invalidates its hash. That is intended; regenerate
+# with crossimpl/write_py_baseline.py, which writes the .bin, the .json and this file in one operation.
+"""
+
+
+def baseline_dir():
+    """(directory, source) of the baseline the gates read. The env var PSVR_BASELINE_DIR redirects it; a redirect leaves
+    no diff, so the source is reported wherever the gates report (test report table, gate summary)."""
+    e = os.environ.get("PSVR_BASELINE_DIR")
+    return (Path(e), "env PSVR_BASELINE_DIR") if e else (FX, "committed default")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def manifest_text(dir: Path, stem: str = STEM) -> str:
+    return MANIFEST_HEADER + "".join(f"{_sha256(Path(dir) / f'{stem}{ext}')}  {stem}{ext}\n" for ext in (".bin", ".json"))
+
+
+def write_manifest(dir: Path, stem: str = STEM):
+    (Path(dir) / f"{stem}.manifest").write_text(manifest_text(dir, stem))
+
+
+def _read_manifest(dir: Path, stem: str) -> dict:
+    mf = Path(dir) / f"{stem}.manifest"
+    if not mf.is_file():
+        raise ManifestError(f"{mf}: the integrity manifest is missing; the baseline cannot be trusted (regenerate with "
+                            f"crossimpl/write_py_baseline.py)")
+    rows = {}
+    for ln in mf.read_text().splitlines():
+        if not ln.strip() or ln.startswith("#"):
+            continue
+        m = re.fullmatch(r"([0-9a-f]{64})  (\S+)", ln)
+        if not m:
+            raise ManifestError(f"{mf}: malformed line {ln!r} (expected '<sha256>  <file>')")
+        rows[m.group(2)] = m.group(1)
+    want = {f"{stem}.bin", f"{stem}.json"}
+    if set(rows) != want:
+        raise ManifestError(f"{mf}: lists {sorted(rows)}, expected exactly {sorted(want)}")
+    return rows
+
+
+def verify_manifest(dir: Path | None = None, stem: str = STEM) -> dict:
+    """Hash the RAW BYTES of the .bin and the .json and compare with the manifest. Raises ManifestError naming the file,
+    the expected and the actual sha. MUST run before any expectation is read out of the .json."""
+    dir = baseline_dir()[0] if dir is None else Path(dir)
+    rows = _read_manifest(dir, stem)
+    for name in (f"{stem}.bin", f"{stem}.json"):
+        got = _sha256(dir / name)
+        if got != rows[name]:
+            raise ManifestError(
+                f"{dir / name}: sha256 {got} does not match the integrity manifest {dir / (stem + '.manifest')} "
+                f"({rows[name]}). Either this file changed or the manifest did: the baseline is not what was reviewed. "
+                f"A deliberate regeneration (crossimpl/write_py_baseline.py) rewrites all three files together.")
+    return rows
+
+
+def bin_matches_provenance(dir: Path, stem: str = STEM) -> bool:
+    """The older, narrower check: provenance.bin_sha256 inside the .json equals the .bin on disk."""
+    meta = json.loads((Path(dir) / f"{stem}.json").read_text())
+    return meta["provenance"]["bin_sha256"] == _sha256(Path(dir) / f"{stem}.bin")
+
+
+def load_baseline(dir: Path | None = None, stem: str = STEM):
+    """(META, BASE) for the gates. The manifest is verified FIRST; no expectation is read before both hashes pass."""
+    dir = baseline_dir()[0] if dir is None else Path(dir)
+    verify_manifest(dir, stem)
+    meta = json.loads((dir / f"{stem}.json").read_text())
+    base, _ = load_outputs(dir / stem)
+    return meta, base
+
+
+def _write_pair(outputs, path: Path, provenance=None, blas=None, _committed=False):
+    """Serialise compute_all() output: <path>.bin (raw <f8, back to back) + <path>.json (manifest of cases, blas, and
+    provenance when given). PRIVATE: the only writer of the committed baseline is write_baseline(); this is also what a
+    pinned child uses for a scratch output, and it REFUSES to write into the committed fixtures directory itself."""
+    path = Path(path)
+    if not _committed and path.resolve().parent == FX.resolve():
+        raise RuntimeError(f"refusing to write {path} directly: the committed baseline is written only by write_baseline(), "
+                           f"which writes the .bin, the .json and the integrity manifest in one operation")
     buf, off, man = bytearray(), 0, {}
     for cid, e in outputs.items():
         ent = {"converged": e["converged"], "iterations": e["iterations"]}
@@ -131,11 +230,23 @@ def save_outputs(outputs, path: Path):
             buf += v.tobytes(); off += v.nbytes
         man[cid] = ent
     Path(str(path) + ".bin").write_bytes(bytes(buf))
-    Path(str(path) + ".json").write_text(json.dumps(dict(cases=man, blas=blas_info()), indent=0))
+    meta = dict(cases=man, blas=blas_info() if blas is None else blas)
+    if provenance is not None:
+        prov = dict(provenance)
+        prov["bin_sha256"] = _sha256(Path(str(path) + ".bin"))      # keeps the caller's key position if it gave a placeholder
+        meta["provenance"] = prov
+    Path(str(path) + ".json").write_text(json.dumps(meta, indent=0))
+
+
+def write_baseline(outputs, provenance: dict, dir: Path = FX, stem: str = STEM, blas=None):
+    """THE ONLY WRITER of the committed baseline: .bin, then .json (with provenance, incl. bin_sha256), then the integrity
+    manifest, in one operation. There is no code path that writes one of the three without the others."""
+    _write_pair(outputs, Path(dir) / stem, provenance=provenance, blas=blas, _committed=True)
+    write_manifest(dir, stem)
 
 
 def load_outputs(path: Path):
-    """Inverse of save_outputs. Returns ({id: {component: value}}, manifest dict)."""
+    """Inverse of _write_pair. Returns ({id: {component: value}}, manifest dict)."""
     meta = json.loads(Path(str(path) + ".json").read_text())
     buf = np.fromfile(str(path) + ".bin", "<f8")
     out = {}
@@ -223,6 +334,6 @@ if __name__ == "__main__":      # the pinned child: python py_baseline.py --comp
     a = sys.argv[1:]
     if len(a) in (2, 4) and a[0] == "--compute" and (len(a) == 2 or a[2] == "--models"):
         sys.path.insert(0, str(HERE))
-        save_outputs(compute_all(tuple(a[3].split(",")) if len(a) == 4 else None), Path(a[1]))
+        _write_pair(compute_all(tuple(a[3].split(",")) if len(a) == 4 else None), Path(a[1]))
     else:
         sys.exit("usage: py_baseline.py --compute <path> [--models mape]   (internal; regenerate with crossimpl/write_py_baseline.py)")

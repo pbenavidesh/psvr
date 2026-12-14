@@ -124,25 +124,70 @@ where the gates skip with a reason instead of inventing a tolerance.
 
 **What the alien-core gate demonstrates, and for which cases.** `test_smo_channel_alien_core` runs the SMO channel in a
 child forced to **Nehalem** and `test_alien_core_gate_is_not_vacuous` checks that the child really loaded Nehalem (read
-back) and that BLAS-dependent output differs from the Haswell baseline. So the gate demonstrates detection of a BLAS
-dependency **as seen through Nehalem specifically**, not of "alien cores in general". Measured on the laptop against the
-Haswell baseline (MAPE `fitted`/`pred`, 90 cases): Nehalem 71 cases differ; requested "Prescott" loads `Katmai` and 72
-differ; requested "Zen" loads Haswell and 0 differ; SkylakeX could not be run on that CPU (no AVX512), so no BLAS-channel
-statement about it exists. The runners' Prescott and SkylakeX defaults reproduced the SMO channel, which is expected: it is
-BLAS-free and passes on every core, so it says nothing about those cores being non-alien for BLAS output.
-**Per case it is not live everywhere:** 19 of the 90 MAPE cases show no `fitted`/`pred` difference between Nehalem and
-Haswell (all 10 `mape-even-linear-*`, whose symmetrised kernel is exactly diagonal, plus 9 short converged fits at small
-rho_y). The positive control is an aggregate over the 90 and is satisfied by the other 71; on those 19 the gate passes
-without having been shown able to fail.
+back) and that BLAS-dependent output differs from the Haswell baseline. Measured on the laptop against the Haswell
+baseline (MAPE `fitted`/`pred`, 90 cases):
 
-**On the "78 of 90" that appeared in earlier notes: it is not a measured detector sensitivity.** A deliberate corruption
-(a BLAS multiply inserted into the Omega preparation) was run once; it produced a difference in 78 cases. Ten cases cannot
-exhibit any difference **by construction, whichever corruption is applied**: for `mape-even-linear-*`,
-`Omega_s = x.x' + x.(-x') = 0` exactly, so it is diagonal (jitter only) and `Om @ M` reduces to an elementwise scaling whose
-result is identical across kernels. The 78 differing cases are the ones where the difference was exhibited; counting them
-against 90 does not estimate a detection rate. Two further cases (`mape-none-rbf-rho1.5-s1`, `mape-none-linear-rho1.5-s0`,
-13 and 11 iterations) survive this particular corruption and are corruption-dependent, not structural. The corruption was
-reconstructed from an earlier session, not recovered (see `PSVR_STATUS.md` 22.2.2).
+| requested core | kernel actually loaded | cases that differ from the Haswell baseline |
+|---|---|---|
+| Nehalem | Nehalem | **71/90** (19 do not) |
+| Prescott | **Katmai** (OpenBLAS aliases the request) | **72/90** (18 do not) |
+| Zen | **Haswell** (same kernel as the baseline: the control) | **0/90** |
+| SkylakeX | not runnable on that CPU (no AVX512) | no measurement |
+
+What follows, and only this: the gate detects cores that **actually load a different kernel**; it is not a
+Nehalem-specific result, because a second, independent alien kernel (Katmai) also differs, and a request that loads the
+same kernel (Zen -> Haswell) differs in nothing. The two blind sets were compared case by case: 17 cases are blind under
+both; Nehalem alone is blind on `mape-none-polynomial-rho1.5-s0` and `mape-odd-rbf-rho1.5-s0`; Katmai alone is blind on
+`mape-none-rbf-rho1.5-s1`; so the sets (19 and 18) overlap in 17 of their 20 distinct cases and are not identical. Ten of
+the 17 shared cases are the structurally blind `mape-even-linear-*` (below), blind for every kernel **by construction**,
+so across the two kernels they are one fact counted twice, not independent evidence.
+The runners' bit-identity on the SMO channel with their default cores (Prescott/Cooperlake/SkylakeX, ...) is **not**
+evidence about the BLAS channel: the SMO channel is BLAS-free and passes on any kernel.
+
+**The alien-core gate's count, stated as what it is.** "90/90" counts assertions **executed**, not assertions **capable
+of failing**. Informative: **71/90** (Nehalem); structurally vacuous: **19/90** = the 10 `mape-even-linear-*` (whose
+symmetrised kernel is exactly diagonal, so `Om @ M` is an elementwise scaling and identical across kernels) plus 9 short
+converged fits at `rho_y = 1.5` (`none-linear` s0/s1, `none-polynomial` s0/s1, `odd-rbf` s0, `odd-linear` s0/s1,
+`odd-polynomial` s0/s1). The liveness test's positive control is an aggregate over the 90 and is satisfied by the other
+71; on the 19 the gate passes without having been shown able to fail.
+
+**"78 of 90" and "71 of 90" are different quantities and must not be compared or differenced.** 71 is a clean
+Nehalem-versus-Haswell **kernel swap** (nothing else changed). 78 comes from one **reconstructed deliberate corruption**
+(a BLAS multiply inserted into the Omega preparation), run once; it is not a measured detector sensitivity, and "78 of 78"
+is not used: it conditions on detection and is circular. Where a capability-based denominator is wanted, use 71, which was
+measured independently of the detector. The same 10 `mape-even-linear-*` cases cannot exhibit a difference under any
+corruption, for the reason above; two further cases (`mape-none-rbf-rho1.5-s1`, `mape-none-linear-rho1.5-s0`; 13 and 11
+iterations) survived this particular corruption and are corruption-dependent, not structural. The corruption was
+reconstructed from an earlier session, not recovered (a competing reconstruction gave 80/90; see `PSVR_STATUS.md` 22.2.2).
+
+**The manifest (`psvr_py_baseline.manifest`).** The `.json` holds values the gate asserts against (`converged`,
+`iterations`, byte offsets) and, before the manifest, nothing vouched for it: `provenance.bin_sha256` vouches only for the
+`.bin`. The manifest records the SHA-256 of the **raw bytes** of both `psvr_py_baseline.bin` and `psvr_py_baseline.json`,
+written in the same operation as the two files (`py_baseline.write_baseline`, the only writer; `crossimpl/
+write_py_baseline.py` calls it), and verified by `py_baseline.verify_manifest` **before** any expectation is read out of
+the `.json` (`load_baseline`, called at module level in `test_py_baseline.py`). Raw bytes were chosen over a canonicalised
+form because the files are machine-generated and byte-stable, so there is no serialisation ambiguity; the failure mode is
+that **a reformat by any other tool (re-indenting the JSON, line-ending conversion, a trailing newline) invalidates the
+hash**, by design. The property it provides is narrow: any change to an asserted value yields a diff in a file whose only
+purpose is integrity. It is not unforgeable: whoever can edit the `.json` can edit the manifest; the chain ends in git
+history and review. `PSVR_BASELINE_DIR` can redirect the baseline and leaves no diff, so the test report and the CI gate
+summary print the resolved directory and whether it is the committed default.
+
+**Open debt: what `SMO_ENVELOPE_C` calibrates, and what it is used for (recorded 2026-12-14, not resolved here).**
+(1) `SMO_ENVELOPE_C = 10.2` (10.174 rounded) is the maximum of `spread_fit/(tol*sqrt(rho_y))` over 324 cells of **one**
+solver perturbed by 1e-12 (rho 300, tol 1e-4, seed 4; `python/results/task2_rho_sweep.json`, commit `135fb33`). It is a
+single-solver self-sensitivity statistic. It is currently used as a bound on the difference between **two
+implementations**. Those are different quantities. Consequence, stated plainly: the assertion passing does **not**
+establish a cross-implementation bound; it establishes that the cross-implementation training-fit spread stays below a
+threshold calibrated from single-solver sensitivity, a weaker and differently grounded claim. **Open:** either
+re-calibrate the constant against measured cross-implementation differences, or restate what the assertion claims so it
+matches what was calibrated.
+(2) In `cross-impl` run 49159196550, R loaded **Cooperlake** and Python loaded **SkylakeX** in the same job on the same
+VM: R links the system libopenblas while numpy ships its own vendored OpenBLAS, so the two sides run different builds with
+different dynamic-arch tables. The cross-implementation spread therefore confounds three factors: implementation
+difference, BLAS build difference and loaded-kernel difference; the current design does not separate them. **Open:** the
+separating experiment is to pin both sides to the same kernel and measure the residual spread, which would be the
+implementation difference proper. Not scoped here and not run.
 
 ## Floors
 

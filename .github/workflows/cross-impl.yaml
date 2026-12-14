@@ -40,7 +40,10 @@ jobs:
       # depends on the BLAS kernel, PSVR_STATUS.md 22.2 / 24). A green result on an unrecorded core does not establish that
       # the job exercised the failing condition. A number without its platform is not a number. Every value is printed;
       # one that cannot be read prints its error text. The Python-side core is READ BACK by threadpoolctl (not an env echo)
-      # and run.py prints the same readback again from the very process that runs the comparison.
+      # and run.py prints the same readback again from the very process that runs the comparison. The R-side core is read
+      # inside the R process that FITS (crossimpl/fit_r.R + blas_readback.c: dlopen RTLD_NOLOAD of the file mapped in that
+      # process, shim linked against no BLAS), printed in run.py's output before anything is judged. This step's R lines
+      # are only the SECONDARY probe (fresh dlopen from separate processes, two reads that must agree).
       - name: Platform, recorded (CPU, OpenBLAS version and core actually loaded, env, glibc, gcc, R)
         run: |
           python crossimpl/platform_report.py > platform.md   # no pipe: a crash of the script fails the step (bash -e)

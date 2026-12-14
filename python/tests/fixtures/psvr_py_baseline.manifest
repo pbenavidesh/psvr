@@ -1,0 +1,11 @@
+# Integrity manifest for the committed Python baseline (psvr_py_baseline.bin and psvr_py_baseline.json). sha256sum -c compatible.
+# PURPOSE: the .json carries values the gate asserts against (`converged`, `iterations`, the byte offsets into the .bin)
+# and nothing else vouches for it. Changing any of them changes this file, so the change shows up as a diff in a file
+# whose only job is to record integrity. It is NOT unforgeable: whoever can edit the .json can edit this file too; the
+# chain ends in git history and review.
+# HASHING: SHA-256 of the RAW BYTES of each file exactly as the generator wrote them, not of a canonicalised or re-parsed
+# form (no serialisation ambiguity). FAILURE MODE: a reformat of either file by any other tool (an editor that
+# re-indents the JSON, a line-ending conversion, a trailing newline) invalidates its hash. That is intended; regenerate
+# with crossimpl/write_py_baseline.py, which writes the .bin, the .json and this file in one operation.
+f79f01509b2b4ddffad1ba9c31fe2dbb93be0b48a8d9c00d66c7d9a28e4941da  psvr_py_baseline.bin
+4f634b27992291ad8b957e6fe7f7128b62cbe1d52ce12d3eb614728b16a42522  psvr_py_baseline.json
