@@ -26,3 +26,7 @@
 ^claude$
 ^python$
 ^crossimpl$
+^_scratch
+^psvr\.Rcheck$
+^psvr_.*\.tar\.gz$
+^\.git$
