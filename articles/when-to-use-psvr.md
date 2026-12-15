@@ -634,7 +634,7 @@ sessioninfo::session_info()
      pillar         1.11.1     2025-09-17 [1] RSPM
      pkgconfig      2.0.3      2019-09-22 [1] RSPM
      prodlim        2026.03.11 2026-03-11 [1] RSPM
-     psvr         * 0.1.0      2026-12-15 [1] local
+     psvr         * 0.1.0.9000 2026-12-15 [1] local
      purrr        * 1.2.2      2026-04-10 [1] RSPM
      R6             2.6.1      2025-02-15 [1] RSPM
      ranger         0.18.0     2026-01-16 [1] RSPM
