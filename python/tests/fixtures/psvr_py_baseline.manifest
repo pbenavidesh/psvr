@@ -7,5 +7,5 @@
 # form (no serialisation ambiguity). FAILURE MODE: a reformat of either file by any other tool (an editor that
 # re-indents the JSON, a line-ending conversion, a trailing newline) invalidates its hash. That is intended; regenerate
 # with crossimpl/write_py_baseline.py, which writes the .bin, the .json and this file in one operation.
-f79f01509b2b4ddffad1ba9c31fe2dbb93be0b48a8d9c00d66c7d9a28e4941da  psvr_py_baseline.bin
-4f634b27992291ad8b957e6fe7f7128b62cbe1d52ce12d3eb614728b16a42522  psvr_py_baseline.json
+7e95cfe94a2777b63e6172177fe2392aabe181d375ad6554b58e62e287741357  psvr_py_baseline.bin
+ff54b8107334afad3d052ec58ebd15d421add42698502321754c9edba4ff67e5  psvr_py_baseline.json
