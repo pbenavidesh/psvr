@@ -427,33 +427,57 @@ either way. A model that predicts close to a constant on held-out data passes th
 6. **`fit` copies `X`** (`X_fit_`, one O(Np) copy, so a caller mutating its array cannot change predictions); `X_fit_` rows
    are the sample identity a fold map would use, so the sample-id to row map lives in `psvr_cv`, not in the estimator.
 
-## Decision for Pablo: the validation asymmetry (do not inherit it silently)
+## Decision for Pablo: the validation asymmetry (re-measured 2026-12-15; the earlier version of this table was stale)
 
-The core validates nothing, so the Phase-1 binding validates what it can, and the Python acceptance domain
-is already **narrower** than R's:
+The core validates nothing, so the Phase-1 binding validates what it can. This table was **re-measured**, not
+edited by hand: one R or Python process per probe, every row, all four models on the R side. "main" is `ad2b3b8`
+(which already contains 88fa6f4 and 1d30750, the non-finite patch); "branch" is `fix/nonfinite-lssvr`
+(`1bb4c73`, Models 3-4). Linux x86_64, R 4.5.2; Python 3.13.12 / numpy 2.5.5 / scikit-learn 1.10.0, extension
+built from `python/` of `ad2b3b8`. Probe data: N = 30, p = 2 (binding probes p = 3), RBF sigma = 1, one bad entry at row 5.
 
-| input | R (`.fit_*`) | Python (binding / port) |
-|---|---|---|
-| `y <= 0` | `stop()` (`.validate_y_positive`) | `ValueError`, same rule |
-| `y = NaN` | `stop("missing value where TRUE/FALSE needed")` (`all(y > 0)` is `NA`); an accidental error, not a validation message. Measured, Models 1 and 3 | rejected explicitly (finite check) |
-| `y = Inf` | **accepted, no warning**: `100 C / Inf = 0` gives that sample a `[0, 0]` box; Model 1 returns a fit with `converged = TRUE` and `alpha_3 = alpha*_3 = 0`; Model 3 returns a fit. Measured | rejected |
-| `X` with NaN | **Model 1: R aborts with `free(): invalid size`** (heap corruption in the core, process dies; measured on this HEAD build, 20 x 3 RBF). Model 3 returns a fit whose `alpha` is all NaN | rejected |
-| `X` with Inf | Model 1 returns a fit with `converged = FALSE` and a non-convergence warning (measured) | rejected |
-| non-float64 / non-F-contiguous arrays | `as.matrix` / `as.numeric` coerce silently | the **binding** rejects (no cast); the estimator will cast once at its boundary |
-| warm-start feasibility | R **projects first**, then checks with an ABSOLUTE tolerance `1e-9 max C_k` | the binding **rejects** an unprojected start, with a RELATIVE tolerance `1e-9 (1 + sum(alpha + alpha*))`; the port's `warm_start_init` keeps R's absolute check |
-| `C`, `eps`, `gamma` ranges | checked | checked, plus `tol`, `n_freeze`, `n_check`, `max_iter` |
+| input | R on main | R on branch | Python | status |
+|---|---|---|---|---|
+| `y <= 0` (-1 and 0) | `stop()`, `.validate_y_positive`, all 4 models | same | `ValueError`, same rule and wording | symmetric, unchanged |
+| `y = NaN` | `stop("1 target value is not finite (NA, NaN or Inf). ...")`, all 4 | same | estimator: `ValueError("Input y contains NaN.")` (scikit-learn's `validate_data`); binding: `ValueError` | **CLOSED** by 88fa6f4 (was an accidental `all(y > 0)` error); the wording differs |
+| `y = Inf` | same `stop()` as NaN, all 4 (was: accepted, `[0, 0]` box, `converged = TRUE`) | same | `ValueError` (estimator and binding) | **CLOSED** by 88fa6f4 |
+| `X` with NaN | Models 1, 2: `stop("The kernel matrix contains non-finite values ...")`. Models 3, 4: **returned a fit, `alpha` all `NaN`** | Models 1-4: the same `stop()` | estimator: `ValueError("Input X contains NaN ...")`; binding rejects a non-finite `Omega` | Models 1, 2 **CLOSED** by 88fa6f4 + 1d30750 (the `free(): invalid size` abort no longer occurs); Models 3, 4 **CLOSED** by 1bb4c73 |
+| `X` with Inf / -Inf | Models 1, 2: the same `stop()` (was: a non-converged fit). Models 3, 4: a fit with `alpha` all `NaN` | Models 1-4: the same `stop()` | `ValueError` (estimator and binding) | as the row above |
+| `X` dtype and layout | integer matrix, `data.frame` and a reversed/sliced matrix all fit, silently, on all 4 models. R has no float32 and no memory-order distinction: it coerces with `as.matrix` / `as.numeric` | same | **estimator** accepts int64, float32, Fortran-order, non-contiguous and a list of lists (casts at its boundary; measured on Models 1-4 for int, Models 1 and 3 for the rest). **Binding** `smo_fit` rejects float32 `Omega`, int `Omega`, C-order `Omega`, float32 `y` and non-contiguous `y` (5 of 5 measured) | not an asymmetry at the estimator; the binding's strictness is deliberate (a C-order buffer would otherwise be read transposed) |
+| warm-start feasibility | `.warm_start_init` **projects first**, then checks with `1e-9 * max(C_k)` (absolute), `R/warm_start.R:172` | same | the binding **rejects** an unprojected start, `1e-9 * (1 + sum(alpha + alpha*))` (relative), `python/binding/_core.cpp:203`; the port's `warm_start_init` keeps R's absolute check, `python/src/psvr/_warm_start.py:94` | **OPEN: the predicates still differ.** Measured below |
+| `C`, `eps`, `gamma` ranges | not re-measured in this pass | not re-measured | not re-measured | carried over from the earlier table, unverified |
 
-The two warm-start acceptance tests are **different predicates** (absolute vs relative): both accept
-everything R's projection produces (30/30 starts, `test_r_projected_starts_pass_the_binding_feasibility_check`),
-but a start between them is accepted by one and not the other.
+**Warm-start predicates, measured.** Two starts on the same box (`max C_k` = 995 in the Python fixture, so R's
+absolute tolerance is 9.95e-7): (A) `alpha = alpha* = 0.5 C_k`, plus a residual of `2 * 1e-9 max C_k` = 1.99e-6.
+The binding's relative tolerance is 2.08e-5, so **the binding accepts** (converged); R's absolute tolerance is
+9.95e-7, so R's predicate would reject it. (B) near-zero duals with a residual of `0.5 * 1e-9 max C_k` = 4.97e-7:
+the binding's relative tolerance is 1.0e-9, so **the binding rejects** ("violate sum(alpha) == sum(alpha_star)");
+R's absolute tolerance would accept it. R's predicate was *not* driven directly with these residuals, because
+`.warm_start_init` projects first and the projection removes them: both starts are accepted by R, with
+post-projection residuals 2.8e-13 and 9.6e-23. The R side of the comparison is therefore the formula at
+`R/warm_start.R:172`, not a measured rejection. **The two predicates are different (R absolute, binding
+relative) and are to be unified before the cross-fold warm-start chain ships.**
 
-Options: **(1)** make R match (add finiteness checks to the fitters; a CRAN-visible behaviour change, though
-only where R currently computes garbage or errors cryptically); **(2)** keep Python stricter and document it
-as intentional ("Python raises where R would silently produce NaN or an Inf-box fit"); **(3)** loosen Python to
-R's behaviour (the core has no defence against NaN/Inf: it would loop or return NaN). I recommend **(2) now**
-and filing **(1) for `y` and `X` finiteness only** as an R-side follow-up; **(3) is not safe**. The decision
-is yours; The `X`-NaN crash is the strongest argument for (1) on `X`: it is a process abort, not a wrong number, and it is reachable from the public R API; The out-of-bounds write is now LOCATED (PSVR_STATUS.md section 17.1: two NaN-escaped sentinels in `smo_fit`, `p = -1` at `core_smo_solve.cpp:295`, `q = -1` at :371, plus a UB cast for `y = Inf`); a patch is proposed in `../dev/asan_nonfinite/` and NOT applied; `R/` and `src/` are untouched. Until the decision is made the estimator must not paper over the difference by adding checks that R lacks or
-removing ones the core needs.
+**What is left after Task 1, as found (not assumed to be zero).**
+
+1. *Acceptance of non-finite `y` and `X` is now symmetric on all four models.* The remaining difference is
+   wording: R says "The kernel matrix contains non-finite values", scikit-learn says "Input X contains NaN".
+2. **Model 1 with `solver = "osqp"`** rejects non-finite `X`, but **not through the validator**: the fitter
+   (`R/mape_svr.R`) never calls `.validate_omega_finite()`, so the error is OSQP's own ("OSQP setup failed with
+   error code 4: KKT matrix factorization. The problem seems to be non-convex."). Same result on main and on the
+   branch; not changed here (outside Models 3-4). Model 2 validates before the solver branch
+   (`R/mape_sym_svr.R:75`), so it covers both solvers.
+3. The warm-start predicates differ (above).
+4. Not covered by any row: non-finite `newdata` at predict time, and the `C` / `eps` / `gamma` / `tol` range rows.
+5. The Python column of Models 2 and 4 was probed for `y` NaN/Inf, `X` NaN/Inf and integer `X`; the other
+   dtype probes were run on Models 1 and 3 only (the symmetric variants share `_validate_fit_data`).
+
+Options: **(1)** make R match (finiteness checks in the fitters); **(2)** keep Python stricter and document it as
+intentional; **(3)** loosen Python to R's behaviour. Option (1) for `y` and `X` finiteness is **now done on R** (the
+patch is applied: 88fa6f4 and 1d30750 for `y` and for Models 1-2, 1bb4c73 for Models 3-4), which makes (2) and
+(3) moot for finiteness. The decision that remains is the warm-start predicate (unify on one, before the
+cross-fold chain) and whether Model 1 with `solver = "osqp"` should call the validator. The out-of-bounds write in the SMO core is
+located and fixed (PSVR_STATUS.md section 17.1). The estimator must still not paper over a difference by adding
+checks R lacks or removing ones the core needs.
 
 ## Packaging: the sdist decision (A5; recorded, NOT implemented)
 
