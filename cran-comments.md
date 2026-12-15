@@ -1,83 +1,112 @@
-## Resubmission
+<!--
+DRAFT for the maintainer to review and sign. Delete this comment before submitting.
+Every figure below was measured on 2026-12-15 on tree 0b0eec9 (release/0.1.1) or read from the
+CI run named. Nothing here was run on win-builder or R-hub for 0.1.1.
+-->
 
-This is a resubmission of a first submission. The two points raised in
-review are addressed as follows.
+## Update: psvr 0.1.0 -> 0.1.1
 
-* Acronyms. All five acronyms are now expanded at first use in the
-  Description: support vector regression (SVR), mean absolute percentage
-  error (MAPE), least-squares SVR (LS-SVR), root mean square percentage
-  error (RMSPE), and sequential minimal optimization (SMO).
+psvr 0.1.0 is on CRAN. This is a bug-fix update. One entry in NEWS.md describes it.
 
-* Examples. The `\dontrun` blocks on the two parsnip specification pages
-  (`psvr_mape_specs`, `psvr_rmspe_specs`) have been unwrapped, not
-  converted to `\donttest`: they only construct model specifications and
-  run in about 0.02 seconds each, as the check's example output confirms.
+### What this release fixes
 
-  Two `\dontrun` blocks remain, on `psvr_option_add` and
-  `psvr_option_add_cost_ls`. Both examples require a pre-existing
-  `workflow_set` object, and constructing one depends on the workflows and
-  recipes packages, which are in Suggests rather than Imports, so neither
-  example is self-contained. `\donttest` is not a usable substitute
-  because it executes during `R CMD check`, while these examples reference
-  objects a reader would have built beforehand. They fall under the
-  documented exception for examples that genuinely cannot be executed.
+Non-finite input is now refused, with an error, on every fitting path:
+Models 1-2 (`psvr_mape()`, both engines `"rcpp"` and `"r"`, both solvers
+`"smo"` and `"osqp"`) and Models 3-4 (`psvr_rmspe()`, plain and symmetric).
 
-## Test environments
+* A non-finite target (`Inf`, `NaN`, `NA`) stops all four fitters.
+* A non-finite entry in `X`, or a kernel matrix that overflows, stops all four
+  fitters before the solver runs.
+* Before this release, a `NaN` or `Inf` in `X` could make the built-in SMO
+  solver index outside its working arrays. Depending on the build this
+  returned a silently wrong fit or aborted the R session. That behaviour was
+  undefined, so the absence of a crash was not evidence that the fit was
+  sound. `psvr_mape()` with an `Inf` target returned `converged = TRUE` with
+  all-zero dual variables, and `psvr_rmspe()` returned `NaN` duals and bias,
+  with `predict()` returning `NaN` everywhere.
+* A finite target with `max(y) / min(y)` above about 1e18 made the SMO core
+  convert an out-of-range floating-point value to an integer (undefined
+  behaviour). The value is now saturated, so results for such a target may
+  differ from 0.1.0. This is the one stated exception to the next section.
 
-* win-builder, R Under development (unstable) (2026-09-13 r90534 ucrt),
-  Windows Server 2022 x64 (build 20348), x86_64-w64-mingw32, on the
-  submitted tree (65acd6a) — 0 errors | 0 warnings | 1 note. Tests, the
-  PDF and HTML manuals, vignettes, and examples all OK.
-* GitHub Actions, `R CMD check --as-cran`: macOS-latest (release),
-  Windows-latest (release), Ubuntu-latest (devel, release, oldrel-1) —
-  all five OK. These jobs run with `--no-manual`; the PDF manual is
-  validated on win-builder and on R-hub.
-* R-hub v2, `R CMD check --as-cran` — three platforms, each on its own
-  R-devel revision, all three `Status: OK`: x86_64-pc-linux-gnu,
-  R-devel r90185 (2026-06-21); x86_64-w64-mingw32, R-devel r90447
-  (2026-08-25); x86_64-apple-darwin20, R-devel r90449 (2026-08-27).
-  These three runs were on the previous tree (3a0c917), not the current
-  one. They were not repeated because the only changes since are the
-  Description text and the example wrappers in two Rd files; no code
-  changed.
+### Fits on finite, strictly positive data are unchanged
 
-## R CMD check results
+Measured: 180 of 180 cases of the package's cross-implementation fixture set
+(four models; `rbf`, `linear` and `polynomial` kernels; target ratio
+`max(y) / min(y)` from 1.5 to 4.9e3; N = 80) are bit-identical in `alpha`,
+`alpha*`, `b`, fitted values, predictions, `iterations` and `converged`,
+between 0.1.1 and each of (a) the installed CRAN 0.1.0 and (b) a build of git
+tag v0.1.0. The raw output files are byte-identical (same SHA-256 for all
+three builds).
 
-0 errors | 0 warnings | 1 note
+Scope limits of that claim:
 
-The note is from win-builder on the current tree. R-hub returned
-`Status: OK` on all three platforms, and the five GitHub Actions jobs are
-clean.
+* One machine: Ubuntu 26.04.1, R 4.5.2, x86_64, reference BLAS/LAPACK 3.12.1.
+  Not re-measured on Windows or macOS.
+* Only the fixture grid above: `solver = "smo"`, default engine. The `osqp`
+  solver, `engine = "r"`, `psvr_cv()` and the parsnip interface were not part
+  of this comparison.
+* 43 of the 90 MAPE cases reach `max_iter` without converging (the documented
+  SMO limitation); they are identical to 0.1.0 as well, including the
+  iteration count.
+* For the 90 LS-SVR cases the comparison harness records `converged` and
+  `iterations` as constants, so equality of those two fields is vacuous for
+  Models 3-4; `alpha`, `b`, fitted values and predictions are compared for real.
+* Non-finite input is outside the claim by construction: it is now an error.
 
-* This is a new submission.
+### Test environments
 
-* Possibly misspelled words in DESCRIPTION:
+GitHub Actions, `R CMD check --as-cran --no-manual`, run 49617290410 on the
+commit `b583ea1` (main). All five jobs: `Status: OK`.
 
-      Benavides (17:9)
-      LS (11:64, 16:34)
-      MAPE (11:6)
-      RMSPE (12:55)
-      SMO (15:19)
-      SVR (8:57, 10:24, 11:59, 11:67, 14:17, 16:37)
-      al (17:30)
-      et (17:27)
+* ubuntu-latest (oldrel-1): R 4.5.3 (2026-03-11), x86_64-pc-linux-gnu
+* ubuntu-latest (release): R 4.6.2 (2026-10-29), x86_64-pc-linux-gnu
+* ubuntu-latest (devel): R Under development (2026-12-14 r91092), x86_64-pc-linux-gnu
+* macos-latest (release): R 4.6.2 (2026-10-29), aarch64-apple-darwin23
+* windows-latest (release): R 4.6.2 (2026-10-29 ucrt), x86_64-w64-mingw32
 
-  Every flagged word is spelled as intended (the exact set varies slightly
-  by platform, as the spell-check dictionaries differ). Five are standard
-  terminology in the statistics and machine-learning literature, and each
-  is now expanded at first use in the Description:
+The 0.1.1 tree differs from `b583ea1` only in `DESCRIPTION` (version), `NEWS.md`
+(heading), `CITATION.cff` (version, date; not in the tarball) and a provenance
+stamp in a Python test fixture (not in the tarball). The five jobs were not
+re-run on the 0.1.1 tree itself.
 
-  * SVR — support vector regression
-  * MAPE — mean absolute percentage error
-  * RMSPE — root mean square percentage error
-  * LS — least squares (in "LS-SVR", least-squares support vector regression)
-  * SMO — sequential minimal optimization
+Local: Ubuntu 26.04.1 LTS, R 4.5.2 (2025-10-31), x86_64-pc-linux-gnu, gcc
+15.2.0, `NOT_CRAN=false`, `R CMD check --as-cran` (full, PDF manual included)
+on the tarball `psvr_0.1.1.tar.gz`.
 
-  The other three come from the citation "Benavides-Herrera et al. (2026)":
-  "et" and "al" are the usual Latin abbreviation, and "Benavides" is the
-  first half of the author's hyphenated surname, which the spell checker
-  splits at the hyphen ("Herrera", at 17:19, is not flagged).
+win-builder and R-hub were not run for 0.1.1.
 
-## Downstream dependencies
+### R CMD check results
 
-There are currently no downstream dependencies for this package.
+Local: 0 errors | 1 warning | 2 notes. All three items come from this
+machine's tooling and are not expected on CRAN's check machines:
+
+* WARNING: `'qpdf' is needed for checks on size reduction of PDFs`. qpdf is not
+  installed locally.
+* NOTE: `Compilation used the following non-portable flag(s):
+  '-mno-omit-leaf-frame-pointer'`. The flag comes from this distribution's R
+  build configuration, not from the package: `src/Makevars` and `Makevars.win`
+  set only `PKG_LIBS = $(BLAS_LIBS) $(FLIBS)`.
+* NOTE: `Skipping checking HTML validation: no command 'tidy' found`. HTML Tidy
+  is not installed locally.
+
+Tests inside the check: `[ FAIL 0 | WARN 2 | SKIP 71 | PASS 949 ]` (CRAN mode,
+`NOT_CRAN=false`). The same figure appears on all four non-Windows-strict CI
+jobs. Of the 71 skips, 63 are `skip_on_cran()` (bit-identity and engine
+parity tests that run only with `NOT_CRAN=true`) and 8 are the documented
+configurations where both engines exhaust `max_iter`, so a value comparison
+is not meaningful. The two test warnings are not itemised in the check's
+output and are not explained here.
+
+The "Version contains large components" NOTE that the development version
+0.1.0.9000 produced is gone at 0.1.1. CRAN incoming feasibility: OK.
+A fifth item seen on one earlier local run of 0.1.0.9000 ("unable to verify
+current time") did not occur in this run; it depends on a network probe and is
+environmental.
+
+### Downstream dependencies
+
+None. The CRAN package index (queried 2026-12-15 with
+`tools::package_dependencies("psvr", reverse = TRUE, which = "all")` on
+`available.packages()`) lists no package that depends on, imports, links to,
+or suggests psvr. This covers CRAN only, not Bioconductor or GitHub.
