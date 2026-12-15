@@ -70,3 +70,20 @@ test_that("finite input still fits on all four models (control)", {
   expect_true(all(is.finite(f3[["alpha"]])))
   expect_true(all(is.finite(f4[["alpha"]])))
 })
+
+test_that("Model 1 with solver = 'osqp' gives the same non-finite-X error as solver = 'smo'", {
+  skip_if_not_installed("osqp")
+  msg <- function(Xb, solver) {
+    tryCatch({
+      psvr_mape(Xb, y, kernel = K, C = 10, eps = 5, solver = solver)
+      NA_character_
+    }, error = conditionMessage)
+  }
+  for (bad in c(NaN, Inf, -Inf)) {
+    Xb <- X
+    Xb[5L, 1L] <- bad
+    m_smo <- msg(Xb, "smo")
+    expect_match(m_smo, "non-finite")
+    expect_identical(msg(Xb, "osqp"), m_smo)
+  }
+})
