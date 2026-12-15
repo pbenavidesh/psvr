@@ -65,6 +65,10 @@
                        engine = c("rcpp", "r")) {
   engine <- match.arg(engine)
 
+  # Refuse non-finite input BEFORE the engine dispatch: this check used to sit
+  # after the `engine == "r"` early return, so the R reference engine skipped it.
+  .validate_omega_finite(K_acc$get_omega())
+
   if (engine == "r") {
     return(.smo_solve_r(K_acc, y, C, eps,
                         tol = tol, max_iter = max_iter,
@@ -90,7 +94,6 @@
   }
 
   Omega <- K_acc$get_omega()
-  .validate_omega_finite(Omega)
   opts <- list(
     C                 = as.numeric(C),
     eps               = as.numeric(eps),
