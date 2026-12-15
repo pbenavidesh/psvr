@@ -3,12 +3,22 @@
 "generator": "crossimpl/run.py (inputs: crossimpl/cases.py; R side: crossimpl/fit_r.R)",
 "r_version": "R version 4.5.2 (2025-10-31)",
 "psvr_version": "0.1.0",
-"psvr_git_sha": "b2b0b8a",
+"psvr_git_sha": "5b40967",
 "lapack": "/usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1",
 "blas": "/usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.1",
 "platform": "x86_64-pc-linux-gnu",
-"generated_utc": "2026-12-13 04:14:41 UTC",
-"bin_bytes": 347040
+"generated_utc": "2026-12-15 18:12:30 UTC",
+"bin_bytes": 347040,
+"blas_readback": {
+"ok": false,
+"lines": [
+"shim blas_readback.so built with PKG_LIBS=-ldl; ELF NEEDED: libR.so, libc.so.6",
+"BLAS/LAPACK file mappings of this process, before dyn.load: /usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.1, /usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1",
+"BLAS/LAPACK file mappings of this process, after  dyn.load: /usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.1, /usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.1",
+"no new BLAS/LAPACK mapping appeared with the shim: TRUE",
+"ERROR reading this value (R's own process): no mapping whose file name contains 'openblas' in this process's /proc/self/maps"
+]
+}
 },
 "inputs": {
 "hyper": {
