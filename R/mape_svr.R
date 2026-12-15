@@ -88,6 +88,9 @@
       stop('solver = "osqp" requires the osqp package. Install it with:\n',
            '  install.packages("osqp")')
     }
+    # Same refusal as the SMO path (.smo_solve): without it OSQP receives a
+    # NaN / Inf matrix and fails with its own "KKT ... non-convex" error.
+    .validate_omega_finite(Omega)
     # ---- QP matrices ----
     # P = [Ω, -Ω; -Ω, Ω], upper triangular for osqp
     P_dense <- rbind(cbind(Omega, -Omega), cbind(-Omega, Omega))
