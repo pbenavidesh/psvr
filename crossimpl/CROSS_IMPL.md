@@ -101,9 +101,34 @@ the difference of the extrapolated predictions also doubles, so `spread_pred` it
 two data sets). Three of the ten (`rho_y`, seed) data sets carry floor-clipped test points (`rho_y` 10 seed 1: 3 points; 1000 seed 1: 1; 4900 seed 1: 5), i.e. 27 of the 90 MAPE cases share such inputs. `cases.py` is deliberately **not**
 changed here: doing so regenerates the committed fixture, which PSVR_STATUS.md 21.2 shows is an operation of its own.
 
+## Models 1-2 compare the PRUNED decision function (support-vector pruning, `fix/sv-pruning-parity`)
+
+R's Models 1-2 retain only the support vectors, `sv_idx = which(abs(beta) > tol)`, and compute the training `fitted_values`
+and `predict()` from them alone (`beta` entries inside `|beta| <= tol` are dropped, not just the exact zeros). Until this
+change the Python side evaluated the FULL dual, so the two sides compared two different functions whenever some
+`beta_k` was nonzero but at most `tol`. Python now prunes the same way (`MapeSVR.support_`, `support_vectors_`, pruned
+`dual_coef_`; `agreement.fit_predict` does the same on the functional layer), with the same threshold, the solver's `tol`.
+Models 3-4 prune nothing in R and nothing in Python.
+
+What this changes about what you may expect, measured on the 90 MAPE cases against a live R fit (R psvr 0.1.0, reference BLAS;
+Python Haswell-pinned OpenBLAS):
+
+* The disagreement the full dual produced is gone where both sides converge: `none/polynomial` (2 converged cases) went from
+  `spread_fit` 0.142 / `spread_pred` 0.048 to 1.1e-15 / 1.1e-15. Only 3 of 90 Python fits had any nonzero `beta` in the pruned
+  band (R: 6, four of them not converged); in the other 87 the pruned entries are exactly 0, so the change is a no-op on values.
+* Nothing in the converged RBF cells moved in `spread_fit` (bit-identical, 0 of 29 had a `beta` in the band); their
+  `spread_pred` moved only at rounding level (shorter matvec, different summation order), the family maxima unchanged at the
+  printed precision. `use_fit` (max 0.1867) and every verdict are unchanged: the gate passes as before.
+* Non-converged cases are outside the guarantee and still differ: R and Python stop at different iterates, so they prune
+  different sets (R's four non-converged cases with a `beta` in the band are not predictable from Python's alphas).
+* This changes the MEASUREMENT INSTRUMENT (`agreement.py` now compares the pruned function). `use_fit` and the G2 envelope were
+  calibrated before the change, on the full-dual `fitted`; on the converged RBF cases it is the same number, so the
+  calibration is not disturbed there, but it was not re-derived.
+
 ## For a user comparing outputs
 
 Models 3-4: expect `kappa(A) * 1e-14` relative agreement; a bigger gap means a bug. Models 1-2: expect near
 exact agreement when `rho_y` is a few units; expect per-sample differences of order `tol * sqrt(rho_y)` of `y` when
 it is not, and do not read that as an implementation error. To make Models 1-2 agree more closely, lower `tol`
-(the same applies between two runs of one implementation, or between two machines).
+(the same applies between two runs of one implementation, or between two machines). Compare the PRUNED functions: Python's
+`MapeSVR.predict` already is one, and `dual_coef_` is the pruned `beta` (use `alpha_ - alpha_star_` for the full-length dual).

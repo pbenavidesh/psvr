@@ -94,12 +94,17 @@ class _PSVRBase(RegressorMixin, BaseEstimator):
         # cast), and a caller mutating X after fit must not change predictions.
         return np.array(X, dtype=np.float64, order="F", copy=True), np.array(y, dtype=np.float64, copy=True)
 
-    def _predict_with(self, X):
+    def _predict_with(self, X, vectors, coef):
+        """``K(X, vectors) @ coef + intercept_``. ``vectors`` / ``coef`` are what the concrete class decides the
+        decision function is evaluated against: the support vectors (Models 1-2, as R) or all training rows (Models
+        3-4, where R prunes nothing)."""
         check_is_fitted(self, "dual_coef_")
         X = validate_data(self, X, reset=False, dtype=np.float64)
+        if vectors.shape[0] == 0:          # every beta pruned: f(x) = b (R: colSums of an empty product + b)
+            return np.full(X.shape[0], self.intercept_)
         K = cross_kernel_matrix(self._kernel_spec_fitted_, np.array(X, dtype=np.float64, order="F"),
-                                self.X_fit_, self._a_fitted_)
-        return K @ self.dual_coef_ + self.intercept_
+                                vectors, self._a_fitted_)
+        return K @ coef + self.intercept_
 
 
 # ------------------------------------------------------------------------------ Models 1 & 2 ----
@@ -133,12 +138,20 @@ class MapeSVR(_PSVRBase):
     Attributes
     ----------
     alpha_, alpha_star_ : ndarray (n_samples,)
-        Dual variables, in TRAINING-ROW order (what a later fold's warm start would be mapped from).
-    dual_coef_ : ndarray (n_samples,)
-        ``alpha_ - alpha_star_`` (R's ``beta``); length N, zeros included (unlike ``SVR.dual_coef_``).
+        Dual variables, FULL length and in TRAINING-ROW order, never pruned (what a later fold's warm start would
+        be mapped from; DESIGN.md requires this, and R keeps the same pair "for warm-start").
+    support_ : ndarray of int (n_support,)
+        Indices into the training rows of the support vectors: ``|alpha_ - alpha_star_| > tol`` (R's ``sv_idx``,
+        ``which(abs(beta) > tol)``). The SAME ``tol`` as the solver's convergence tolerance, reused as the pruning
+        threshold for exact parity with R (open design item, DESIGN.md "Estimator API").
+    support_vectors_ : ndarray (n_support, n_features)
+        ``X_fit_[support_]`` (R's ``X_sv``), F-ordered. ``predict`` evaluates the kernel against these only.
+    dual_coef_ : ndarray (n_support,)
+        The PRUNED coefficients ``(alpha_ - alpha_star_)[support_]`` (R's ``beta``). 1-D, like R; scikit-learn's
+        ``SVR.dual_coef_`` is the same quantity with shape ``(1, n_support)``.
     intercept_ : float
     X_fit_ : ndarray (n_samples, n_features)
-        The training inputs (an owned copy).
+        The training inputs (an owned copy). Kept for the full-length dual below.
     n_iter_ : int
     converged_ : bool
     spectral_shift_ : float
@@ -192,6 +205,7 @@ class MapeSVR(_PSVRBase):
         self._fit_prepared(Omega, y, kw)
         self._kernel_spec_fitted_, self._a_fitted_ = spec, a
         self.X_fit_ = X
+        self.support_vectors_ = np.asfortranarray(X[self.support_])     # F-ordered: the binding rejects anything else
         self.spectral_shift_ = mu
         return self
 
@@ -202,8 +216,10 @@ class MapeSVR(_PSVRBase):
                           n_check=-1, n_freeze=5, block_k4_enabled=kw["block_k4_enabled"],
                           alpha_couple=kw["alpha_couple"], alpha_init=alpha_init,
                           alpha_star_init=alpha_star_init, trace=False)
-        self.alpha_, self.alpha_star_ = r["alpha"], r["alpha_star"]
-        self.dual_coef_ = r["alpha"] - r["alpha_star"]
+        self.alpha_, self.alpha_star_ = r["alpha"], r["alpha_star"]     # full length, training-row order: warm start
+        beta = r["alpha"] - r["alpha_star"]
+        self.support_ = np.flatnonzero(np.abs(beta) > kw["tol"])         # R: sv_idx <- which(abs(beta) > tol)
+        self.dual_coef_ = beta[self.support_]
         self.intercept_ = float(r["b"])
         self.n_iter_ = int(r["iterations"])
         self.converged_ = bool(r["converged"])
@@ -214,8 +230,9 @@ class MapeSVR(_PSVRBase):
         return self
 
     def predict(self, X):
-        """``K(X, X_fit_) @ dual_coef_ + intercept_`` (``K`` symmetrised for ``sym_type != "none"``)."""
-        return self._predict_with(X)
+        """``K(X, support_vectors_) @ dual_coef_ + intercept_`` (``K`` symmetrised for ``sym_type != "none"``)."""
+        check_is_fitted(self, "dual_coef_")          # before touching fitted attributes: NotFittedError, not AttributeError
+        return self._predict_with(X, self.support_vectors_, self.dual_coef_)
 
 
 # ------------------------------------------------------------------------------ Models 3 & 4 ----
@@ -284,5 +301,7 @@ class RmspeLSSVR(_PSVRBase):
         return self
 
     def predict(self, X):
-        """``K(X, X_fit_) @ dual_coef_ + intercept_`` (``K`` symmetrised for ``sym_type != "none"``)."""
-        return self._predict_with(X)
+        """``K(X, X_fit_) @ dual_coef_ + intercept_`` (``K`` symmetrised for ``sym_type != "none"``). No pruning:
+        R's LS-SVR keeps every training row."""
+        check_is_fitted(self, "dual_coef_")
+        return self._predict_with(X, self.X_fit_, self.dual_coef_)

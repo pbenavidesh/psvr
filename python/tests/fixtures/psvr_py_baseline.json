@@ -3965,6 +3965,11 @@
 [
 "openblas",
 "Haswell",
+"0.3.31.dev"
+],
+[
+"openblas",
+"Haswell",
 "0.3.34.237.2"
 ]
 ],
@@ -3972,7 +3977,7 @@
 "generator": "crossimpl/write_py_baseline.py (functional layer: python/tests/agreement.py fit_predict)",
 "what": "Python's OWN outputs for the 180 cross cases; a regression baseline, not agreement with R",
 "scope": "Bit-identity of this baseline is established ACROSS MACHINES AT A FIXED TOOLCHAIN, not across toolchains: it was reproduced on the generating laptop (i7-13700H) and on a GitHub-hosted runner (Xeon 6975P-C, run 49150934015), and both used gcc 15.2.0 and glibc 2.43. It is NOT established for a different gcc or glibc, which is the likeliest thing to move exp/pow in the kernel evaluation and with it the SMO trajectory. Do not read 'bit-identical on CI' as toolchain-independent.",
-"python_psvr_git_sha": "3f2e2baa17a2d420150094e3e613ccc867e84cb2",
+"python_psvr_git_sha": "3b4caf3b4d98db93e000bdefcb35830625aae5a8",
 "python_tree_dirty": false,
 "r_psvr_git_sha": "b2b0b8a",
 "r_psvr_version": "0.1.0",
@@ -3981,7 +3986,7 @@
 "sha256": "03983179114266c7568d6298c4cd22d70f2a74664c70796c633b9c546f9557a4",
 "n_cases": 180
 },
-"bin_sha256": "f79f01509b2b4ddffad1ba9c31fe2dbb93be0b48a8d9c00d66c7d9a28e4941da",
+"bin_sha256": "7e95cfe94a2777b63e6172177fe2392aabe181d375ad6554b58e62e287741357",
 "platform": {
 "os": "Linux 7.0.0-48-generic",
 "machine": "x86_64",
