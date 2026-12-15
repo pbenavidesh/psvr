@@ -342,9 +342,19 @@ either a fit or a "1 sample" error, and a one-sample regression is degenerate); 
 `sklearn.exceptions.ConvergenceWarning` plus `converged_` / `n_iter_`; `fit` validates everything (`__init__` only stores);
 `X` is finite (the binding's rule, `Decision for Pablo` below), `y` finite and `> 0`, never coerced. The positive-target
 requirement is declared with `__sklearn_tags__().target_tags.positive_only = True` and enforced in `fit`.
-Fitted state: `dual_coef_` (R's `beta` for Model 1-2, `alpha` for Model 3-4; length N, zeros kept), `intercept_`,
-`X_fit_` (an owned copy), `n_features_in_`; Models 1-2 also `alpha_`, `alpha_star_`, `n_iter_`, `converged_`,
-`spectral_shift_`; Models 3-4 `precondition_applied_`. There is no `fitted_values_`: R's fitted values include the jitter
+Fitted state. **Models 1-2** (support-vector pruning, `fix/sv-pruning-parity`; before it `dual_coef_` was length N with
+zeros kept and `predict` used the full dual, which R does not): `support_` (indices, `abs(alpha_ - alpha_star_) > tol`, R's
+`sv_idx`), `support_vectors_` (`X_fit_[support_]`, R's `X_sv`, F-ordered), `dual_coef_` (the PRUNED `beta`, length
+`n_support`, 1-D as in R; scikit-learn's `SVR.dual_coef_` is the same quantity shaped `(1, n_support)`), `alpha_`,
+`alpha_star_` (FULL length, training-row order, never pruned), `intercept_`, `X_fit_` (an owned copy), `n_iter_`,
+`converged_`, `spectral_shift_`, `n_features_in_`. `predict` evaluates against `support_vectors_` only. **Models 3-4**
+(R prunes nothing there: `.fit_rmspe` stores all N alphas and `X_train`): `dual_coef_` (R's `alpha`, length N),
+`intercept_`, `X_fit_`, `n_features_in_`, `precondition_applied_`; no `support_`.
+**Open design item: the pruning threshold is the solver's `tol`.** `tol` is the SMO stopping tolerance (relative to `y`,
+per pair, `tol * max(y_p, y_q)`), and it is reused here as an ABSOLUTE threshold on `abs(beta)`, because R does exactly
+that (`which(abs(beta) > tol)`, `R/mape_svr.R:155`, `R/mape_sym_svr.R:179`) and the point of this change is parity. The two
+quantities have different units, and no separate pruning parameter was added; whether there should be one (and whether R
+should keep the reuse) is undecided. There is no `fitted_values_`: R's fitted values include the jitter
 and the Algorithm 2 shift and are not `predict(X)`; the parity judge takes them from the functional layer.
 
 **scikit-learn floor: `>= 1.6`** (declared dependency). `__sklearn_tags__` / `target_tags.positive_only` and
@@ -415,8 +425,12 @@ either way. A model that predicts close to a constant on held-out data passes th
    with neither, and a test pins that the cold call reproduces `fit` bit for bit and that a warm start from the solution
    converges at once. It is private and sets attributes on `self`; a `psvr_cv` function should either use a throwaway
    instance per fold or have the body lifted into a module function. Either is a refactor, not an API change.
-3. **Duals are kept apart and in training-row order** (`alpha_`, `alpha_star_`, never only `dual_coef_`), because the
-   cross-fold warm start maps them by sample id and then projects onto the new box `100 C / y_k`.
+3. **Duals are kept apart, FULL LENGTH and in training-row order** (`alpha_`, `alpha_star_`, never only `dual_coef_`), because
+   the cross-fold warm start maps them by sample id and then projects onto the new box `100 C / y_k`. This is unchanged by
+   support-vector pruning: `dual_coef_` is now the pruned `beta[support_]` and so can NOT serve as a warm start; only
+   `alpha_` / `alpha_star_` can, exactly as R keeps its full-length `alpha` / `alpha_star` "for warm-start" beside the pruned
+   `beta`. A test (`tests/test_sv_pruning.py`) pins the shapes and runs `_fit_prepared` from them. The new state is
+   `support_`, `support_vectors_` and the pruned `dual_coef_` (see "Fitted state" above).
 4. **`fit` always rebuilds the kernel** and keeps no `Omega` (N^2 memory). Sharing one full-data kernel across folds and across
    a `C`/`epsilon` grid, the saving that matters most when tuning, therefore cannot go through `fit`; it is another reason the
    fold loop must be a function. **`kernel="precomputed"` (Option B / recommendation item 1) is NOT implemented.** It would be
