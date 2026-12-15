@@ -187,8 +187,11 @@ The RBF kernel and polynomial kernels of even degree satisfy both.
     x86_64 Linux gave `FAIL 7 / PASS 1164` because seven poly parity gates hold
     bit-exactly only on Windows (`PSVR_STATUS.md` §2.26). Since 2026-12-12 those
     gates are tiered (`expect_poly_parity()`), so `FAIL 0` is attainable on both
-    platforms and `PASS` is platform-independent: **1185 measured on Linux x86_64;
-    Windows derived (1171 + 14), unmeasured.** Do not carry a count across machines.
+    platforms. **This file records no PASS/SKIP baseline.** A suite count is only
+    comparable within a paired run in one session: the same machine, the same
+    `NOT_CRAN`, the base commit and the candidate commit run back to back. It must
+    be measured, not quoted: not from this file, a commit body or `PSVR_STATUS.md`,
+    and not carried across machines.
 - **Stage by explicit path. NEVER `git add -A` / `git add .`.** Name every file.
   A blanket add sweeps in build artefacts that the working tree happens to be
   carrying, and they reach the tarball. Measured: `rmarkdown::render("README.Rmd")`
