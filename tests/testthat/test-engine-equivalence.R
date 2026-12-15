@@ -127,12 +127,15 @@ make_eq_fixture <- function() {
 ## ---- Tolerance tier --------------------------------------------------------
 ## Runs everywhere. Three regimes, in order:
 ##
-##   1. Convergence-status pin (always asserted). The set of configs that
-##      exhaust max_iter must equal PSVR_MAXITER_CONFIGS exactly. This is
-##      what stops regime 2's skip from hiding a regression: a newly
-##      non-converging config fails here instead of silently skipping, and a
-##      config that starts converging also fails, forcing the pin to be
-##      updated rather than the skip to widen.
+##   1. Convergence-status pin (asserted everywhere EXCEPT on CRAN; see the
+##      [convergence pin] block below). The set of configs that exhaust
+##      max_iter must equal PSVR_MAXITER_CONFIGS exactly. This is what stops
+##      regime 2's skip from hiding a regression: a newly non-converging
+##      config fails there instead of silently skipping, and a config that
+##      starts converging also fails, forcing the pin to be updated rather
+##      than the skip to widen. On CRAN the pin is not asserted, and regime 2
+##      then adapts to whatever status the platform produces: at the cap ->
+##      skip the comparison, converged -> compare to tolerance.
 ##   2. Both engines at max_iter -> skip the value comparison. Two solvers
 ##      that both failed to converge agree on nothing meaningful.
 ##   3. Otherwise -> assert to PSVR_FP_TOL, or PSVR_MARGINAL_TOL for the
@@ -146,15 +149,6 @@ make_eq_fixture <- function() {
                    label = sprintf("[%s] converged", label))
 
   at_cap <- !isTRUE(m_r$converged) && !isTRUE(m_c$converged)
-  expect_identical(
-    at_cap, label %in% PSVR_MAXITER_CONFIGS,
-    label = sprintf(
-      paste0("[%s] max_iter status vs PSVR_MAXITER_CONFIGS pin ",
-             "(at_cap=%s, pinned=%s; iters r=%s rcpp=%s). Update the pin in ",
-             "helper-fp-tiers.R only after establishing why convergence changed"),
-      label, at_cap, label %in% PSVR_MAXITER_CONFIGS,
-      m_r$iterations, m_c$iterations)
-  )
 
   # (2) Known non-convergence pathology: nothing meaningful to compare.
   if (at_cap) {
@@ -191,6 +185,40 @@ make_eq_fixture <- function() {
                    label = sprintf("[%s] joint_updates", label))
   expect_identical(m_c$block_k4$k2_fallbacks,  m_r$block_k4$k2_fallbacks,
                    label = sprintf("[%s] k2_fallbacks", label))
+  invisible(NULL)
+}
+
+## Convergence-status pin, one assertion per config. Split out of
+## .assert_engine_tolerance() so that skip_on_cran() removes exactly this
+## assertion from CRAN and nothing else: the engines-agree-on-convergence
+## check and the value comparison stay in the tolerance block and still run
+## there.
+##
+## Why it is skipped on CRAN. PSVR_MAXITER_CONFIGS records which configs sit at
+## max_iter on the platforms it was measured on (x86_64; CI also green on macOS
+## aarch64). Where a non-converged or marginal trajectory ends is not portable:
+## the same config, poly_d3 / bk4=FALSE (PSVR_MARGINAL_CONFIGS), took 6431
+## iterations on x86_64 with both engines, but 6435 (engine "r") and 7795
+## (engine "rcpp") on aarch64 (recorded in helper-fp-tiers.R, PSVR_MARGINAL_TOL;
+## PSVR_STATUS.md 6.1). That dispersion is MEASURED, and its cause is not
+## established; that it flips a config's at-cap status is NOT measured -- no
+## platform has been observed to disagree with the pin. So on an unmeasured
+## CRAN machine the pin is a fit to the measured platforms, not a derived
+## guarantee. The pin stays asserted locally and in CI; only CRAN does
+## not gate on it. Neither the pin nor any tolerance is changed.
+.assert_maxiter_pin <- function(label, r) {
+  m_r <- r$fit_r
+  m_c <- r$fit_rcpp
+  at_cap <- !isTRUE(m_r$converged) && !isTRUE(m_c$converged)
+  expect_identical(
+    at_cap, label %in% PSVR_MAXITER_CONFIGS,
+    label = sprintf(
+      paste0("[%s] max_iter status vs PSVR_MAXITER_CONFIGS pin ",
+             "(at_cap=%s, pinned=%s; iters r=%s rcpp=%s). Update the pin in ",
+             "helper-fp-tiers.R only after establishing why convergence changed"),
+      label, at_cap, label %in% PSVR_MAXITER_CONFIGS,
+      m_r$iterations, m_c$iterations)
+  )
   invisible(NULL)
 }
 
@@ -232,6 +260,13 @@ for (model_label in c("Model 1 MAPE", "Model 2 MAPE-sym")) {
         test_that(sprintf("engine equivalence [tolerance]: %s", label), {
           r <- .eq_fits(label, kern, sym_l, bk4_l)
           .assert_engine_tolerance(label, r)
+        })
+
+        ## Convergence-status pin -- skipped on CRAN, see .assert_maxiter_pin.
+        test_that(sprintf("engine equivalence [convergence pin]: %s", label), {
+          skip_on_cran()
+          r <- .eq_fits(label, kern, sym_l, bk4_l)
+          .assert_maxiter_pin(label, r)
         })
       })
     }
