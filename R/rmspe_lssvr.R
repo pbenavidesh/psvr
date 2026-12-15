@@ -23,6 +23,8 @@
   .warn_large_n(N)
 
   Omega <- kernel_matrix(kernel, X)
+  # base::solve() does not fail on NaN / Inf: it returns an all-NaN solution.
+  .validate_omega_finite(Omega)
   diag(Omega) <- diag(Omega) + 1e-6           # Tikhonov jitter for PD-ness
 
   if (use_precond) {

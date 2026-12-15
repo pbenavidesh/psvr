@@ -35,3 +35,38 @@ test_that("a non-finite entry in X is rejected before the SMO core runs", {
   expect_error(psvr_mape(Xb, y, sym_type = "even", kernel = K, C = 10, eps = 5),
                "non-finite")
 })
+
+# The two least-squares fitters solve with base::solve(), which does not fail
+# on a non-finite system: before this check they returned a fit whose alpha and
+# b were all NaN. Same message as the MAPE fitters.
+test_that("a non-finite entry in X is rejected by the LS-SVR fitters, plain and symmetric", {
+  for (bad in c(NaN, Inf, -Inf)) {
+    Xb <- X
+    Xb[5L, 1L] <- bad
+    expect_error(psvr_rmspe(Xb, y, kernel = K, gamma = 1), "non-finite")
+    expect_error(psvr_rmspe(Xb, y, sym_type = "even", kernel = K, gamma = 1),
+                 "non-finite")
+  }
+})
+
+test_that("a non-finite entry in X is rejected by the LS-SVR fitters under odd symmetry and both preconditioner settings", {
+  Xb <- X
+  Xb[5L, 1L] <- NaN
+  Kp <- make_kernel("polynomial", degree = 2L)
+  expect_error(psvr_rmspe(Xb, y, sym_type = "odd", kernel = Kp, gamma = 1),
+               "non-finite")
+  expect_error(psvr_rmspe(Xb, y, kernel = K, gamma = 1, precondition = "never"),
+               "non-finite")
+  expect_error(psvr_rmspe(Xb, y, kernel = K, gamma = 1, precondition = "always"),
+               "non-finite")
+})
+
+test_that("finite input still fits on all four models (control)", {
+  expect_s3_class(psvr_mape(X, y, kernel = K, C = 10, eps = 5), "psvr_mape")
+  expect_s3_class(psvr_mape(X, y, sym_type = "even", kernel = K, C = 10, eps = 5),
+                  "psvr_mape_sym")
+  f3 <- psvr_rmspe(X, y, kernel = K, gamma = 1)
+  f4 <- psvr_rmspe(X, y, sym_type = "even", kernel = K, gamma = 1)
+  expect_true(all(is.finite(f3[["alpha"]])))
+  expect_true(all(is.finite(f4[["alpha"]])))
+})

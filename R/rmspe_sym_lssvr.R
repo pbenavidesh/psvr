@@ -30,6 +30,8 @@
   .warn_large_n(N)
 
   Omega_s <- sym_kernel_matrix(kernel, X, a)   # ½(Ω + a·Ω*)
+  # base::solve() does not fail on NaN / Inf: it returns an all-NaN solution.
+  .validate_omega_finite(Omega_s)
   diag(Omega_s) <- diag(Omega_s) + 1e-6        # Tikhonov jitter
 
   if (use_precond) {
