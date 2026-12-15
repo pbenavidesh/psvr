@@ -7,19 +7,23 @@
   fitters). Previously `psvr_mape()` on a target
   containing `Inf` returned a fit with `converged = TRUE` whose dual
   variables were all zero, and a `NaN` or `Inf` in `X` could make the SMO
-  solver read and write outside its arrays (heap corruption, seen as an
-  aborted R session). Fits on finite, strictly positive data are unchanged:
-  every result is bit-identical to 0.1.0.
+  solver index outside its working arrays. That aborts the R session on
+  builds that check array bounds and is undefined behaviour on builds that do
+  not. Fits on finite, strictly positive data are unchanged: on the 180 cases
+  of the package's cross-implementation fixture set (all four models, `rbf`,
+  `linear` and `polynomial` kernels, target ratio `max(y) / min(y)` from 1.5
+  to 4.9e3, N = 80), `alpha`, `alpha*`, `b`, the fitted values and the
+  predictions are bit-identical to 0.1.0 (checked on one machine). A finite
+  target whose `max(y) / min(y)` exceeds about 1e18 made the SMO core convert
+  an out-of-range floating-point value to an integer, which was undefined
+  behaviour; the value is now saturated, so results for such a target may
+  differ from 0.1.0.
 * `psvr_rmspe()` (both the plain and the symmetric model) now refuses a
   non-finite entry in `X`, or a kernel that overflows, with the same error as
   `psvr_mape()`. Previously it returned a fit whose dual variables and bias
   were all `NaN`, because `solve()` does not fail on a non-finite system, and
   `predict()` then returned `NaN` everywhere. Fits on finite input are
   unchanged.
-* The SMO core no longer converts a floating-point value outside the range of
-  its integer type, which was undefined behaviour. This could be reached by a
-  finite, strictly positive target with an extreme range
-  (`max(y) / min(y)` beyond about 1e18) and is now saturated.
 
 # psvr 0.1.0
 
