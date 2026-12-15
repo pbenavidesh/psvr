@@ -110,7 +110,8 @@ def test_fitted_state_and_unfitted_predict():
     m = MapeSVR(sym_type="even").fit(X, y)
     # alpha / alpha* kept apart and in training-row order (a future psvr_cv maps them by sample id)
     assert m.alpha_.shape == m.alpha_star_.shape == (len(y),)
-    assert np.array_equal(m.dual_coef_, m.alpha_ - m.alpha_star_)
+    # dual_coef_ is the PRUNED beta (R's beta[sv_idx]); alpha_/alpha_star_ stay full length
+    assert np.array_equal(m.dual_coef_, (m.alpha_ - m.alpha_star_)[m.support_])
     assert np.all(m.alpha_ >= 0) and np.all(m.alpha_star_ >= 0)
     assert np.all(m.alpha_ <= 100 * m.C / y * (1 + 1e-12)) and np.all(m.alpha_star_ <= 100 * m.C / y * (1 + 1e-12))
     assert abs(m.alpha_.sum() - m.alpha_star_.sum()) <= 1e-9 * (1 + (m.alpha_ + m.alpha_star_).sum())
