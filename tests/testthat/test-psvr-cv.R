@@ -164,6 +164,22 @@ test_that("psvr_cv() warm-start is correct, feasible, and does not cost iteratio
   # F5 headroom, locally warm/cold = 0.92, and no derivation of a wider
   # number exists -- widening it would hide exactly the CI signal (1.17).
   # Thresholds here predate the corrected projection; see PSVR_STATUS.md 11.5.
+  #
+  # The deterministic flag checks come BEFORE the skip so they still run on
+  # CRAN; skip_on_cran() ends the block, and only (d) lies beyond it.
+  expect_false(res_warm$warm_started[1L])
+  expect_true(all(res_warm$warm_started[-1L]))
+
+  # Skipped on CRAN, kept locally and in CI: the warm/cold iteration ratio
+  # disperses across machines (the SMO core's matvec goes through BLAS dgemv;
+  # BLAS as the cause is inferred, the dispersion itself is measured).
+  # Measured values of this very ratio: 0.919 locally, 1.146 and 1.173 on two
+  # OpenBLAS ubuntu CI runs
+  # (PSVR_STATUS.md 21.1) -- the cold iteration counts were identical across
+  # those runs, the warm ones were not (fold 3: 12387 vs 12895). The 1.10 band
+  # was fitted to one machine, not derived, so a CRAN machine has no reason to
+  # land inside it.
+  skip_on_cran()
   sum_warm <- sum(iter_warm[-1L])
   sum_cold <- sum(iter_cold[-1L])
   expect(sum_warm <= sum_cold * 1.10,
@@ -172,9 +188,6 @@ test_that("psvr_cv() warm-start is correct, feasible, and does not cost iteratio
                         "and small warm-start perturbation cost remains). See paper TODO #10.\n",
                         "warm sum over folds 2..K = %d, cold = %d, ratio %.3f > 1.10.\n%s"),
                  as.integer(sum_warm), as.integer(sum_cold), sum_warm / sum_cold, diag_txt))
-  # warm_started flag set correctly.
-  expect_false(res_warm$warm_started[1L])
-  expect_true(all(res_warm$warm_started[-1L]))
 })
 
 # ---- 3. rsample::vfold_cv integration works -------------------------------
