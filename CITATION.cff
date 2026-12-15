@@ -3,8 +3,8 @@ message: >-
   If you use this software, please cite it using the metadata below.
   The preferred citation is the accompanying paper.
 title: "psvr: Percentage-Error Support Vector Regression"
-version: 0.1.0
-date-released: "2026-08-12"
+version: 0.1.1
+date-released: "2026-12-15"
 license: MIT
 url: "https://github.com/pbenavidesh/psvr"
 repository-code: "https://github.com/pbenavidesh/psvr"

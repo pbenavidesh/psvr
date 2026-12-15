@@ -1,4 +1,4 @@
-# psvr (development version)
+# psvr 0.1.1
 
 * Non-finite input is now refused instead of fitted. A non-finite target
   (`Inf`, `NaN` or `NA`) stops all four fitters with an error, and a
