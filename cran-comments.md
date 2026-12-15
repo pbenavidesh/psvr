@@ -6,7 +6,7 @@ CI run named. Nothing here was run on win-builder or R-hub for 0.1.1.
 
 ## Update: psvr 0.1.0 -> 0.1.1
 
-psvr 0.1.0 is on CRAN. This is a bug-fix update. One entry in NEWS.md describes it.
+psvr 0.1.0 is on CRAN. This is a bug-fix update. Two entries in NEWS.md describe it.
 
 ### What this release fixes
 
@@ -35,9 +35,10 @@ Measured: 180 of 180 cases of the package's cross-implementation fixture set
 (four models; `rbf`, `linear` and `polynomial` kernels; target ratio
 `max(y) / min(y)` from 1.5 to 4.9e3; N = 80) are bit-identical in `alpha`,
 `alpha*`, `b`, fitted values, predictions, `iterations` and `converged`,
-between 0.1.1 and each of (a) the installed CRAN 0.1.0 and (b) a build of git
-tag v0.1.0. The raw output files are byte-identical (same SHA-256 for all
-three builds).
+between 0.1.1 and each of (a) the CRAN 0.1.0 source tarball (published
+2026-09-24) and (b) a build of git tag v0.1.0. The raw output files are
+byte-identical (same SHA-256 for all builds, which also include a third,
+locally built 0.1.0).
 
 Scope limits of that claim:
 
@@ -95,8 +96,7 @@ Tests inside the check: `[ FAIL 0 | WARN 2 | SKIP 71 | PASS 949 ]` (CRAN mode,
 jobs. Of the 71 skips, 63 are `skip_on_cran()` (bit-identity and engine
 parity tests that run only with `NOT_CRAN=true`) and 8 are the documented
 configurations where both engines exhaust `max_iter`, so a value comparison
-is not meaningful. The two test warnings are not itemised in the check's
-output and are not explained here.
+is not meaningful.
 
 The "Version contains large components" NOTE that the development version
 0.1.0.9000 produced is gone at 0.1.1. CRAN incoming feasibility: OK.
