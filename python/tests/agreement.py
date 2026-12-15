@@ -56,9 +56,17 @@ def fit_predict(model, spec, X, y, Xnew, a=None, *, C=10.0, eps=5.0, tol=1e-3, m
                          block_k4_enabled=True, alpha_couple=0.5, trace=False)
         beta = r["alpha"] - r["alpha_star"]
         jit = JITTER["m1"] if a is None else JITTER["m2"]
+        # R's decision function PRUNES to the support vectors, sv_idx = which(abs(beta) > tol) (R/mape_svr.R:155,
+        # mape_sym_svr.R:179), zeroes the pruned entries in the training fitted values and predicts against X[sv]. The
+        # pruned function is what is compared, on both sides (fix/sv-pruning-parity; CROSS_IMPL.md). alpha / alpha*
+        # stay full length. Same operations, same order as the estimator, so the two are bit-identical.
+        sv = np.flatnonzero(np.abs(beta) > tol)
+        beta_sv = np.zeros_like(beta)
+        beta_sv[sv] = beta[sv]
         out.update(alpha=r["alpha"], alpha_star=r["alpha_star"], b=float(r["b"]), converged=bool(r["converged"]),
-                   iterations=int(r["iterations"]), Omega=Om, fitted=Om @ beta - jit * beta + r["b"])
-        out["pred"] = cross_kernel(spec, Xnew, X, a) @ beta + r["b"]
+                   iterations=int(r["iterations"]), Omega=Om, support=sv, fitted=Om @ beta_sv - jit * beta_sv + r["b"])
+        out["pred"] = (np.full(Xnew.shape[0], float(r["b"])) if sv.size == 0 else
+                       cross_kernel(spec, Xnew, np.asfortranarray(X[sv]), a) @ beta[sv] + r["b"])
     else:
         raw = kernel_matrix(spec, X) if a is None else sym_kernel_matrix(spec, X, a)
         A, rhs = assemble_bordered_system(raw, y, gamma, resolve_precondition(precondition, y))
@@ -102,6 +110,9 @@ def fit_predict_estimator(model, spec, X, y, Xnew, a=None, *, C=10.0, eps=5.0, t
         assert np.array_equal(bits(est.alpha_), bits(fn["alpha"])), "estimator alpha differs from the functional layer"
         assert np.array_equal(bits(est.alpha_star_), bits(fn["alpha_star"])), "estimator alpha* differs"
         assert est.converged_ == fn["converged"] and est.n_iter_ == fn["iterations"]
+        assert np.array_equal(est.support_, fn["support"]), "estimator support_ differs from the functional layer"
+        assert np.array_equal(bits(est.dual_coef_), bits((fn["alpha"] - fn["alpha_star"])[fn["support"]])), \
+            "estimator pruned dual_coef_ differs from the functional layer"
         out.update(alpha=est.alpha_, alpha_star=est.alpha_star_, converged=est.converged_, iterations=est.n_iter_)
     else:
         assert np.array_equal(bits(est.dual_coef_), bits(fn["alpha"])), "estimator alpha differs from the functional layer"
