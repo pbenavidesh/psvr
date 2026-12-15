@@ -100,12 +100,19 @@ psvr_cv <- function(splits, ...,
     stop("psvr_cv() manages `alpha_init` / `alpha_star_init` internally. ",
          "Do not pass them via `...`.")
 
-  # F7 — informational note about T5 (warm-start) × T7 (block-k=4) interaction.
-  # The two theorems do not compose multiplicatively under CV: T7 dominates
-  # the per-fold iter reduction (~50% on the snapshot fixture), leaving only
-  # a small warm-start perturbation cost (~3% on N=300, rho_y=2388 fixture).
+  # F7 -- informational note about T5 (warm-start) x T7 (block-k=4) interaction.
+  # The two theorems do not compose multiplicatively under CV: the measured
+  # gap is -3.5% [-4.3, -2.7] at N=300. Block-k=4 alone is the larger effect
+  # (cold-iteration factor 1.808 [1.787, 1.829] at N=300), but the warm start
+  # is NOT washed out by it: warm/cold over folds 2-10 is 0.874 [0.858, 0.890]
+  # with block_k4_enabled = FALSE and 0.910 [0.896, 0.924] with it TRUE.
+  # Platform for every figure above: one laptop (i7-13700H, netlib BLAS),
+  # 10-fold, RBF sigma = 1, C = 10, eps = 5, tol = 1e-3, 30 seeds.
   # For pure-F5 warm-start behavior, set block_k4_enabled = FALSE.
-  # See paper TODO #10 for the empirical calibration.
+  # Supersedes an earlier form of this note that quoted a ~50% reduction and a
+  # ~3% warm-start "cost": the sign of the second was wrong. Figures come from
+  # the 30-seed replication campaign of 2026-12-13, a development record that
+  # is not shipped with the package.
   block_k4_active <- if (is.null(args$block_k4_enabled)) TRUE
                      else isTRUE(args$block_k4_enabled)
   if (isTRUE(verbose) && isTRUE(warm_start) && block_k4_active) {
