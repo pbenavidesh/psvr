@@ -23,6 +23,26 @@ test_that("a non-finite target is rejected by both public fitters", {
   }
 })
 
+test_that("engine = \"r\" refuses non-finite X with the same error as engine = \"rcpp\"", {
+  # The check used to sit after the engine dispatch in .smo_solve(), so the R
+  # reference engine skipped it and failed later with an index error
+  # ("argument is of length zero" for Inf, "NAs are not allowed in subscripted
+  # assignments" for NaN). Both engines, both SMO-backed models, all three bad
+  # values, and the message must be IDENTICAL, not merely matching a regex.
+  msg <- function(...) tryCatch({ psvr_mape(...); NA_character_ },
+                                error = function(e) conditionMessage(e))
+  for (bad in c(NaN, Inf, -Inf)) {
+    Xb <- X
+    Xb[5L, 1L] <- bad
+    for (st in c("none", "even", "odd")) {
+      m_rcpp <- msg(Xb, y, sym_type = st, kernel = K, C = 10, eps = 5, engine = "rcpp")
+      m_r    <- msg(Xb, y, sym_type = st, kernel = K, C = 10, eps = 5, engine = "r")
+      expect_match(m_r, "non-finite")
+      expect_identical(m_r, m_rcpp)
+    }
+  }
+})
+
 test_that("a non-finite entry in X is rejected before the SMO core runs", {
   for (bad in c(NaN, Inf, -Inf)) {
     Xb <- X
