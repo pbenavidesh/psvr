@@ -31,28 +31,35 @@ Models 1-2 (`psvr_mape()`, both engines `"rcpp"` and `"r"`, both solvers
 
 ### Fits on finite, strictly positive data are unchanged
 
-Measured: 180 of 180 cases of the package's cross-implementation fixture set
-(four models; `rbf`, `linear` and `polynomial` kernels; target ratio
-`max(y) / min(y)` from 1.5 to 4.9e3; N = 80) are bit-identical in `alpha`,
-`alpha*`, `b`, fitted values, predictions, `iterations` and `converged`,
-between 0.1.1 and each of (a) the CRAN 0.1.0 source tarball (published
-2026-09-24) and (b) a build of git tag v0.1.0. The raw output files are
-byte-identical (same SHA-256 for all builds, which also include a third,
-locally built 0.1.0).
+What was compared: the package's cross-implementation fixture set, 180
+inputs (4 models x `rbf`, `linear`, `polynomial` kernels; target ratio
+`max(y) / min(y)` from 1.5 to 4.9e3; N = 80), each fitted with
+`solver = "smo"` and the default engine under four builds: (a) the real CRAN
+0.1.0 source tarball (Repository: CRAN, published 2026-09-24, downloaded from
+CRAN), (b) a build of git tag v0.1.0, (c) a locally built 0.1.0, and (d) 0.1.1.
+The serialised outputs of all four builds have the same SHA-256, and the
+per-case records (ids, offsets, `iterations`, `converged`) of 0.1.1 are
+identical to those of the CRAN tarball and of the tag in 180 of 180 cases.
 
-Scope limits of that claim:
+What the comparison covers, by model:
+
+* Models 1-2 (`psvr_mape()`, 90 cases): `alpha`, `alpha*`, `b`, fitted values,
+  predictions, `iterations` and `converged` are all compared and identical.
+  43 of these 90 fits reach `max_iter` without converging (the documented SMO
+  limitation); they are identical to 0.1.0 as well, including the iteration
+  count.
+* Models 3-4 (`psvr_rmspe()`, 90 cases): only `alpha`, `b`, fitted values and
+  predictions are compared. The comparison harness records `converged` and
+  `iterations` as constants for these models, so equality on those two fields
+  is vacuous here and is not claimed.
+
+Scope limits of the claim:
 
 * One machine: Ubuntu 26.04.1, R 4.5.2, x86_64, reference BLAS/LAPACK 3.12.1.
   Not re-measured on Windows or macOS.
-* Only the fixture grid above: `solver = "smo"`, default engine. The `osqp`
-  solver, `engine = "r"`, `psvr_cv()` and the parsnip interface were not part
-  of this comparison.
-* 43 of the 90 MAPE cases reach `max_iter` without converging (the documented
-  SMO limitation); they are identical to 0.1.0 as well, including the
-  iteration count.
-* For the 90 LS-SVR cases the comparison harness records `converged` and
-  `iterations` as constants, so equality of those two fields is vacuous for
-  Models 3-4; `alpha`, `b`, fitted values and predictions are compared for real.
+* Only `solver = "smo"` with the default engine on the fixture grid above.
+  `engine = "r"`, `solver = "osqp"`, `psvr_cv()` and the parsnip interface
+  were not compared.
 * Non-finite input is outside the claim by construction: it is now an error.
 
 ### Test environments
@@ -97,6 +104,14 @@ jobs. Of the 71 skips, 63 are `skip_on_cran()` (bit-identity and engine
 parity tests that run only with `NOT_CRAN=true`) and 8 are the documented
 configurations where both engines exhaust `max_iter`, so a value comparison
 is not meaningful.
+
+The two `WARN` are testthat warnings, not check warnings, and do not affect the
+check status. Both come from `tests/testthat/test-parsnip.R`: the smoke tests
+`psvr_mape_poly smoke` and `psvr_mape_poly sym_type='even' smoke` (degree-2
+polynomial kernel, N = 20) trigger the built-in SMO solver's documented
+non-convergence warning ("SMO solver did not converge within max_iter =
+100000"). The tests assert that fit and predict run and return finite values,
+which they do. They are identical in 0.1.0 and 0.1.1.
 
 The "Version contains large components" NOTE that the development version
 0.1.0.9000 produced is gone at 0.1.1. CRAN incoming feasibility: OK.
