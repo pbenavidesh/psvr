@@ -2,7 +2,7 @@
 DRAFT for the maintainer to review and sign. Delete this comment before submitting.
 Every figure below was measured on 2026-12-15 on tree 0b0eec9 (release/0.1.1) or read from the
 CI run named, except the R-hub and win-builder paragraphs, which record what was observed
-on 2026-12-15 (R-hub run 49676931852 on tree ee905e2).
+on 2026-12-15 (R-hub runs 49676931852 on tree ee905e2 and 49695856555 on tree e2435f5).
 -->
 
 ## Update: psvr 0.1.0 -> 0.1.1
@@ -75,30 +75,48 @@ commit `b583ea1` (main). All five jobs: `Status: OK`.
 * macos-latest (release): R 4.6.2 (2026-10-29), aarch64-apple-darwin23
 * windows-latest (release): R 4.6.2 (2026-10-29 ucrt), x86_64-w64-mingw32
 
-The 0.1.1 tree differs from `b583ea1` only in `DESCRIPTION` (version), `NEWS.md`
-(heading), `CITATION.cff` (version, date; not in the tarball) and a provenance
-stamp in a Python test fixture (not in the tarball). The five jobs were not
-re-run on the 0.1.1 tree itself.
+The 0.1.1 tree differs from `b583ea1` in `DESCRIPTION` (version), `NEWS.md`
+(heading and entries), `CITATION.cff` (version, date; not in the tarball), a
+provenance stamp in a Python test fixture (not in the tarball) and one line of
+`vignettes/getting-started.Rmd` (the plotmath title, see R-hub below). The same
+five R-CMD-check jobs, plus `pkgdown`, `cross-impl` and the two `python` jobs,
+also ran on the 0.1.1 tree via PR #6 (run 49694399127 for R-CMD-check, commit
+`e2435f5`): all passed.
 
 Local: Ubuntu 26.04.1 LTS, R 4.5.2 (2025-10-31), x86_64-pc-linux-gnu, gcc
 15.2.0, `NOT_CRAN=false`, `R CMD check --as-cran` (full, PDF manual included)
 on the tarball `psvr_0.1.1.tar.gz`.
 
-R-hub (run 49676931852, tree ee905e2, 19 platforms chosen by the maintainer).
-`Status: OK` or a passing job on 9: linux, windows, macos-arm64 and m1-san
-(R-devel), ubuntu-gcc12, ubuntu-next, ubuntu-release, ubuntu-clang, valgrind
-(0 errors from 0 contexts in tests and examples). On the platforms whose
-artifacts were read, tests were `FAIL 0 | WARN 2 | SKIP 71 | PASS 949`. macos
-(R-devel) had not finished when last read. Not passing:
+R-hub, 19 platforms chosen by the maintainer. First run 49676931852 (tree
+ee905e2), then a re-run of the five vignette platforms, run 49695856555 (tree
+e2435f5, with the plotmath fix).
 
-* donttest, nold, atlas, gcc14, gcc-asan (5): `checking running R code from
-  vignettes ... ERROR`, `conversion failure on 'Model 1: ε-SVR with MAPE' in
-  'mbcsToSbcs'`, from the plot title in `getting-started.Rmd`. This is not new
-  in 0.1.1: the vignette source is identical to 0.1.0, which is on CRAN and is
-  `OK` on all 13 CRAN flavors. The title is now drawn with plotmath
-  (`expression(epsilon)`); the failing path was reproduced locally and the
-  change removes it. The five jobs are to be re-run on the fixed tree: result
-  pending.
+`Status: OK` or a passing job on 14 of 19:
+
+* First run, 9: linux, windows, macos-arm64 and m1-san (R-devel), ubuntu-gcc12,
+  ubuntu-next, ubuntu-release, ubuntu-clang, valgrind (0 errors from 0 contexts
+  in tests and examples).
+* Re-run, 5: donttest, nold, atlas, gcc14 and gcc-asan all return `Status: OK`
+  after the plotmath fix, with `checking running R code from vignettes ... OK`.
+
+On the platforms whose artifacts were read, tests were
+`FAIL 0 | WARN 2 | SKIP 71 | PASS 949`, including all five re-run platforms.
+
+The vignette failure was not a regression. Those five platforms had failed with
+`checking running R code from vignettes ... ERROR`, `conversion failure on
+'Model 1: ε-SVR with MAPE' in 'mbcsToSbcs'`, from the plot title in
+`getting-started.Rmd`. `vignettes/` had not changed since v0.1.0 before the fix
+(the only change is the one-line title fix), and CRAN's check page shows 0.1.0
+`OK` on all 13 flavors. The cause was a difference in how `pdf()` handles the
+encoding in the R-hub containers, not a change in psvr. The title is now drawn
+with plotmath (`expression(epsilon)`), so it no longer depends on the device
+encoding. The fix is defensive.
+
+Not passing, 5 of 19:
+
+* macos (R-devel) (1): failed at setup. `qpdf` could not be installed via brew,
+  so psvr was never installed or checked on that platform. This is neither a
+  pass nor a package failure: there is no result for psvr there.
 * clang19, clang20, gcc15 (3): `library(ggplot2)` fails in the container with
   `vctrs .onLoad ... symbol bindings not supported yet`. psvr is not in that
   stack; these are container-level failures, not psvr's.
@@ -110,8 +128,8 @@ artifacts were read, tests were `FAIL 0 | WARN 2 | SKIP 71 | PASS 949`. macos
   code. osqp is in `Suggests`, not `Imports` (psvr calls it only for
   `solver = "osqp"`).
 
-win-builder (R-devel and R-release): `psvr_0.1.1.tar.gz` was uploaded on
-2026-12-15. No result had been received when this was written.
+win-builder (R-devel and R-release): `psvr_0.1.1.tar.gz` was uploaded for
+R-devel and for R-release on 2026-12-15. The results have not yet been read.
 
 ### R CMD check results
 
