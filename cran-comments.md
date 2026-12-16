@@ -7,7 +7,8 @@ on 2026-12-15 (R-hub run 49676931852 on tree ee905e2).
 
 ## Update: psvr 0.1.0 -> 0.1.1
 
-psvr 0.1.0 is on CRAN. This is a bug-fix update. Two entries in NEWS.md describe it.
+psvr 0.1.0 is on CRAN. This is a bug-fix update. Three entries in NEWS.md describe it: two for
+the non-finite-input fix and one portability fix to a vignette plot title.
 
 ### What this release fixes
 
@@ -105,6 +106,9 @@ artifacts were read, tests were `FAIL 0 | WARN 2 | SKIP 71 | PASS 949`. macos
   UBSAN grep. All four `runtime error:` lines are `call to function ...
   through pointer to incorrect function type` in `osqp/src/osqp_sources/`
   (osqp's own C code, compiled during osqp's installation); none is in psvr.
+  This was observed and traced to osqp; psvr does not compile or modify that
+  code. osqp is in `Suggests`, not `Imports` (psvr calls it only for
+  `solver = "osqp"`).
 
 win-builder (R-devel and R-release): `psvr_0.1.1.tar.gz` was uploaded on
 2026-12-15. No result had been received when this was written.

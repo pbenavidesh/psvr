@@ -24,6 +24,9 @@
   were all `NaN`, because `solve()` does not fail on a non-finite system, and
   `predict()` then returned `NaN` everywhere. Fits on finite input are
   unchanged.
+* The "Getting started" vignette now draws the Model 1 plot title with
+  plotmath, so the plots render on graphics devices that cannot convert
+  non-ASCII characters. No change to the package's functions or results.
 
 # psvr 0.1.0
 
