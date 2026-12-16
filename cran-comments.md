@@ -170,9 +170,14 @@ by item:
   release and oldrel-1) and the R-hub Ubuntu platforms (`linux`, `ubuntu-gcc12`,
   `ubuntu-next`, `ubuntu-clang`, `ubuntu-release`, first run). Their logs were read
   on 2026-12-16: none contains `non-portable` or `omit-leaf`, every one has
-  `checking compilation flags used ... OK`, and every one ends `Status: OK`. A Linux
-  check that does not report the NOTE on other machines' R builds is consistent with
-  the flag coming from this laptop's R build configuration, but it does not show it.
+  `checking compilation flags used ... OK`, and every one ends `Status: OK`. The NOTE
+  itself names only the flag, not its source. The source is read from two other places
+  on the maintainer's machine: the compile command in the install log
+  (`00install.out`) carries `-mno-omit-leaf-frame-pointer`, and the same string is in
+  the `CFLAGS`/`CXXFLAGS` of the installed R's `/usr/lib/R/etc/Makeconf` (Ubuntu R
+  4.5.2 package build flags); no `~/.R/Makevars` exists. The flag therefore comes from
+  the maintainer's R installation, not from the package, whose `src/Makevars` is
+  identical across every run. No CI or R-hub platform reports it.
 
 The three local items:
 
