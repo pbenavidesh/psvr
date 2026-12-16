@@ -147,7 +147,7 @@ data.frame(actual = y_te, predicted = pred_ep) |>
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey40") +
   coord_equal(xlim = lim, ylim = lim) +
   labs(x = "Actual hwy (mpg)", y = "Predicted hwy (mpg)",
-       title = "Model 1: \u03b5-SVR with MAPE")
+       title = expression("Model 1: " * epsilon * "-SVR with MAPE"))
 ```
 
 ```{r mape-coef}
