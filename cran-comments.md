@@ -159,10 +159,22 @@ this file, which is not in the tarball.
 ### R CMD check results
 
 Local: 0 errors | 1 warning | 2 notes. All three items come from this
-machine's tooling and are not expected on CRAN's check machines. The two win-builder
-runs above (Windows, R-release and R-devel, 0 WARNINGs and 0 NOTEs) confirm this: the
-qpdf WARNING and the tidy and compile-flag NOTEs do not appear there, so they are
-environmental to the Ubuntu laptop:
+machine's tooling and are not expected on CRAN's check machines. The evidence differs
+by item:
+
+* qpdf WARNING and tidy NOTE: the two win-builder runs above (Windows, R-release and
+  R-devel, 0 WARNINGs and 0 NOTEs) do not report them.
+* Compile-flag NOTE: win-builder is NOT evidence for this one. The flag is a Linux
+  compile flag and win-builder checks on Windows. The evidence that bears on it is
+  Linux runs: the Ubuntu jobs of the PR #6 CI at 243c153 (`ubuntu-latest` devel,
+  release and oldrel-1) and the R-hub Ubuntu platforms (`linux`, `ubuntu-gcc12`,
+  `ubuntu-next`, `ubuntu-clang`, `ubuntu-release`, first run). Their logs were read
+  on 2026-12-16: none contains `non-portable` or `omit-leaf`, every one has
+  `checking compilation flags used ... OK`, and every one ends `Status: OK`. A Linux
+  check that does not report the NOTE on other machines' R builds is consistent with
+  the flag coming from this laptop's R build configuration, but it does not show it.
+
+The three local items:
 
 * WARNING: `'qpdf' is needed for checks on size reduction of PDFs`. qpdf is not
   installed locally.
