@@ -21,6 +21,17 @@ with Symmetric Kernel Extensions* (MDPI Mathematics, 2026).
 
 Do not carry content between repos without an explicit instruction to do so.
 
+## Tag convention
+
+| Tag | Meaning |
+|---|---|
+| `v0.1.0` (bare `v*`) | **Legacy R tag. Stays as is** — do not rename or delete it. |
+| `r-v*` | R package releases from here on (e.g. `r-v0.1.1`). |
+| `py-v*` | Python package releases. |
+
+Bare `v*` tags are historical and are not reused for new releases. Tagging is a
+release act: never create or push a tag without an explicit instruction.
+
 ## Mathematical notation
 
 | Symbol | Meaning |
