@@ -2,7 +2,8 @@
 DRAFT for the maintainer to review and sign. Delete this comment before submitting.
 Every figure below was measured on 2026-12-15 on tree 0b0eec9 (release/0.1.1) or read from the
 CI run named, except the R-hub and win-builder paragraphs, which record what was observed
-on 2026-12-15 (R-hub runs 49676931852 on tree ee905e2 and 49695856555 on tree e2435f5).
+on 2026-12-15 (R-hub runs 49676931852 on tree ee905e2 and 49695856555 on tree e2435f5), and the
+CRAN check-page sentence, re-fetched on 2026-12-16 04:20 UTC.
 -->
 
 ## Update: psvr 0.1.0 -> 0.1.1
@@ -107,7 +108,8 @@ The vignette failure was not a regression. Those five platforms had failed with
 'Model 1: ε-SVR with MAPE' in 'mbcsToSbcs'`, from the plot title in
 `getting-started.Rmd`. `vignettes/` had not changed since v0.1.0 before the fix
 (the only change is the one-line title fix), and CRAN's check page shows 0.1.0
-`OK` on all 13 flavors. The cause was a difference in how `pdf()` handles the
+`OK` on all 13 flavors (re-fetched 2026-12-16 04:20 UTC; the page's own stamp is
+"Last updated on 2026-12-16 04:55:49 CET"; all 13 rows read `Status OK`, version 0.1.0). The cause was a difference in how `pdf()` handles the
 encoding in the R-hub containers, not a change in psvr. The title is now drawn
 with plotmath (`expression(epsilon)`), so it no longer depends on the device
 encoding. The fix is defensive.
@@ -128,13 +130,39 @@ Not passing, 5 of 19:
   code. osqp is in `Suggests`, not `Imports` (psvr calls it only for
   `solver = "osqp"`).
 
-win-builder (R-devel and R-release): `psvr_0.1.1.tar.gz` was uploaded for
-R-devel and for R-release on 2026-12-15. The results have not yet been read.
+win-builder, first pair of runs, both `Status: OK` with 0 WARNINGs and 0 NOTEs:
+
+* R-release: R 4.6.2 (2026-10-29 ucrt), x86_64-w64-mingw32, Windows Server 2022
+  x64 (build 20348), g++ 14.3.0. CRAN incoming feasibility OK, tests OK (147s),
+  vignette re-build OK, PDF and HTML manuals OK.
+* R-devel: R Under development (unstable) (2026-12-14 r91093 ucrt), same
+  platform and compiler. CRAN incoming feasibility OK, tests OK (153s),
+  vignette re-build OK, PDF and HTML manuals OK.
+
+These two runs were built from `git archive ee905e2`, which is NOT the tree being
+submitted. Between ee905e2 and the submitted tree 4043ec7, two files that are in the
+tarball changed: `vignettes/getting-started.Rmd` (the one-line plotmath title) and
+`NEWS.md` (the third bullet). Nothing under `R/`, `src/`, `tests/`, `man/` or
+`DESCRIPTION` changed (`CLAUDE.md` and this file also changed; neither is in the
+tarball). So those results cover all code and tests of the submitted tree, but not the
+vignette line that was edited afterwards; on Windows that line is covered by the
+`windows-latest` R-CMD-check job on PR #6 (commit e2435f5, includes the fix), which
+passed.
+
+A second pair of win-builder runs on the submitted tree was launched on 2026-12-15:
+`psvr_0.1.1.tar.gz` (sha256
+`9dfa1620ba26808025d529e46af160422e7f87b5b10ff232f6df20d523a5cbc7`) built from
+`git archive 4043ec7` and uploaded to R-devel and to R-release (FTP transfers complete,
+code 226 both). Their results have not been read. This file's later commits change only
+this file, which is not in the tarball.
 
 ### R CMD check results
 
 Local: 0 errors | 1 warning | 2 notes. All three items come from this
-machine's tooling and are not expected on CRAN's check machines:
+machine's tooling and are not expected on CRAN's check machines. The two win-builder
+runs above (Windows, R-release and R-devel, 0 WARNINGs and 0 NOTEs) confirm this: the
+qpdf WARNING and the tidy and compile-flag NOTEs do not appear there, so they are
+environmental to the Ubuntu laptop:
 
 * WARNING: `'qpdf' is needed for checks on size reduction of PDFs`. qpdf is not
   installed locally.
