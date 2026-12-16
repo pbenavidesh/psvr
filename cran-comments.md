@@ -1,7 +1,8 @@
 <!--
 DRAFT for the maintainer to review and sign. Delete this comment before submitting.
 Every figure below was measured on 2026-12-15 on tree 0b0eec9 (release/0.1.1) or read from the
-CI run named. Nothing here was run on win-builder or R-hub for 0.1.1.
+CI run named, except the R-hub and win-builder paragraphs, which record what was observed
+on 2026-12-15 (R-hub run 49676931852 on tree ee905e2).
 -->
 
 ## Update: psvr 0.1.0 -> 0.1.1
@@ -82,7 +83,31 @@ Local: Ubuntu 26.04.1 LTS, R 4.5.2 (2025-10-31), x86_64-pc-linux-gnu, gcc
 15.2.0, `NOT_CRAN=false`, `R CMD check --as-cran` (full, PDF manual included)
 on the tarball `psvr_0.1.1.tar.gz`.
 
-win-builder and R-hub were not run for 0.1.1.
+R-hub (run 49676931852, tree ee905e2, 19 platforms chosen by the maintainer).
+`Status: OK` or a passing job on 9: linux, windows, macos-arm64 and m1-san
+(R-devel), ubuntu-gcc12, ubuntu-next, ubuntu-release, ubuntu-clang, valgrind
+(0 errors from 0 contexts in tests and examples). On the platforms whose
+artifacts were read, tests were `FAIL 0 | WARN 2 | SKIP 71 | PASS 949`. macos
+(R-devel) had not finished when last read. Not passing:
+
+* donttest, nold, atlas, gcc14, gcc-asan (5): `checking running R code from
+  vignettes ... ERROR`, `conversion failure on 'Model 1: ε-SVR with MAPE' in
+  'mbcsToSbcs'`, from the plot title in `getting-started.Rmd`. This is not new
+  in 0.1.1: the vignette source is identical to 0.1.0, which is on CRAN and is
+  `OK` on all 13 CRAN flavors. The title is now drawn with plotmath
+  (`expression(epsilon)`); the failing path was reproduced locally and the
+  change removes it. The five jobs are to be re-run on the fixed tree: result
+  pending.
+* clang19, clang20, gcc15 (3): `library(ggplot2)` fails in the container with
+  `vctrs .onLoad ... symbol bindings not supported yet`. psvr is not in that
+  stack; these are container-level failures, not psvr's.
+* clang-asan (1): `R CMD check` itself is `Status: OK`; the job fails on the
+  UBSAN grep. All four `runtime error:` lines are `call to function ...
+  through pointer to incorrect function type` in `osqp/src/osqp_sources/`
+  (osqp's own C code, compiled during osqp's installation); none is in psvr.
+
+win-builder (R-devel and R-release): `psvr_0.1.1.tar.gz` was uploaded on
+2026-12-15. No result had been received when this was written.
 
 ### R CMD check results
 
